@@ -1914,7 +1914,15 @@ fun AIChatPanel(
                             .nestedScroll(userScrollConnection)
                             .pointerInput(listState) {
                                 awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    // 用 Final 阶段监听「手指是否按下」：这里只观察，不消费事件。
+                                    //
+                                    // 2026-11-29 踩的坑：原来用 Initial 阶段，会在选区手势
+                                    // 拿到事件之前就先跑一遍。结果在长按正文时，「复制 / 全选 / 朗读」
+                                    // 这套文本工具栏有时退化成只剩「全选」——因为选区手势与滚动容器
+                                    // 的按下检测在抢同一个序列，谁先响应取决于落点是否恰好命中选词。
+                                    // Final 阶段是事件流末尾，此时选区手势已经决定要不要接管，
+                                    // 我们再读按下状态就不会干扰它。
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
                                     pointerDown = true
                                     try {
                                         do {

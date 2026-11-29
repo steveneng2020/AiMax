@@ -134,10 +134,36 @@ class TodoTool @Inject constructor(
         val items = todoItemDao.getBySessionOnce(sessionId)
         val total = items.size
         val completed = items.count { it.status == "COMPLETED" }
+        val open = items.filter { it.status != "COMPLETED" }
+
+        // 待办不闭环的根因不在工具，而在「没人提醒」。
+        //
+        // 2026-11-29 的观察：任务实际做完了，但清单里还排着几项 pending/in_progress，
+        // 收尾时用户看到的是「8/10 完成」亏着两项。当时提示词里只有一句
+        // 「多步骤任务用 todo 跟踪并及时更新，完成后清空」，没有任何东西会在
+        // 收尾时刻把这件事再提一遍，AI 于是就忘了。
+        //
+        // 做法：每次调用后把未闭环的具体条目列在返回里，并附一句明确的收尾要求。
+        // 这比在 workflow 里强行改状态安全——状态仍由 AI 决定，但它每轮都会看到
+        // 「你还有这些没关」而不是靠自己记得。
+        val reminder = if (open.isNotEmpty()) {
+            buildString {
+                append("还有 ").append(open.size).append(" 项未完成：")
+                append(open.joinToString("、") { it.subject })
+                append("。收尾前必须把每项标为 completed，或确认确实不需要而用空数组清空整张清单；")
+                append("不得带着 pending/in_progress 条目结束本轮。")
+            }
+        } else if (total > 0) {
+            "全部 $total 项已完成。如果任务已交付，用 items=[] 清空清单。"
+        } else {
+            "清单已清空。"
+        }
 
         return ToolResult.Success(JsonObject(mapOf(
             "total" to JsonPrimitive(total),
             "completed" to JsonPrimitive(completed),
+            "open" to JsonPrimitive(open.size),
+            "reminder" to JsonPrimitive(reminder),
             "items" to JsonArray(
                 items.map { entity ->
                     JsonObject(mapOf(

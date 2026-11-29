@@ -147,6 +147,22 @@ if [ -f scripts/check_duplicate_mechanism.py ]; then
   fi
 fi
 
+# ---------- 1a-8. 历史踩坑回归检查 ----------
+# 把 2026-11-28~29 发 v1.0.7 时踩过的坑固化成检查，避免重犯：
+#   K2 用关键词搜不到就断言「没有」    K4 钩子丢执行位、门禁静默失效
+#   K5 把文档目录当成项目本体          K6 TODO 不闭环
+# K1（字符串资源≠功能存在）与 K3（重复实现）由上面两道专门脚本覆盖。
+# 详见 scripts/check_lessons_learned.py 头部。
+if [ -f scripts/check_lessons_learned.py ]; then
+  if python3 scripts/check_lessons_learned.py --quiet >/tmp/precommit_lessons.log 2>&1; then
+    green "  ✔ 历史踩坑回归"
+  else
+    red "  ✘ 历史踩坑回归检查未过："
+    sed 's/^/      /' /tmp/precommit_lessons.log
+    fail=1
+  fi
+fi
+
 # ---------- 1b. UI 改动的量化验收 ----------
 # 踩过的坑（本项就是因为这个才加的）：改了面板布局，靠目测整屏截图判「通过」，
 # 实际数值列右边缘相差 107px——数字在中间飘、单位孤零零贴右。

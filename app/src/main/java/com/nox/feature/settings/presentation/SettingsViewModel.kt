@@ -1857,7 +1857,11 @@ class SettingsViewModel @Inject constructor(
         }
         if (!manual) {
             if (!updateCheckSettingsRepository.autoCheckEnabled) return
-            if (updateCheckSettingsRepository.hasCheckedToday()) return
+            // 2026-11-29 改：原来这里有一道「今天已查过就跳过」（hasCheckedToday）。
+            // 它的实际效果是「每天最多查一次」：发布新版本当天，已经打开过 App 的人
+            // 当天再也收不到通知，要等第二天——而开关文案写的是「打开 App 时自动检测」。
+            // 现在改成每次进主页都查，改用「同一版本只弹一次」来避免骚扰：
+            // 检测本身不打扰用户（无新版本全程无感），只有弹窗需要去重。
         }
         viewModelScope.launch {
             // 手动检查显示「检测中」反馈；自动检查全程无感，仅检测到新版本才弹窗
@@ -1876,10 +1880,18 @@ class SettingsViewModel @Inject constructor(
                     if (manual) UpdateCheckUiState.UpToDate else UpdateCheckUiState.Idle
                 }
                 is UpdateCheckResult.NewVersion -> {
-                    _updateCheckVisible.value = true
                     // 远端最新版的 versionName 与本机相同 → 这是同版本号修复版。
                     val latestName = result.info.latestTag.removePrefix("v").substringBefore('-').substringBefore('+')
                     val samePatch = latestName == localVersionName
+                    // 去重标记用「tag#versionCode」：同版本号可以重发（只改内容不升版本号），
+                    // 只看 tag 会把修复版也当成已提醒过而漏掉。versionCode 缺失时退回只看 tag。
+                    val remoteCode = result.info.updates.firstOrNull()?.versionCode
+                    val marker = if (remoteCode != null) "${result.info.latestTag}#$remoteCode" else result.info.latestTag
+                    val alreadyPrompted = !manual && updateCheckSettingsRepository.getPromptedMarker() == marker
+                    if (!alreadyPrompted) {
+                        _updateCheckVisible.value = true
+                        if (!manual) updateCheckSettingsRepository.markPrompted(marker)
+                    }
                     UpdateCheckUiState.NewVersion(
                         latestTag = result.info.latestTag,
                         changelog = result.info.changelog,

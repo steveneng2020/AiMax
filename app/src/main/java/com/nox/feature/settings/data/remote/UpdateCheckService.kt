@@ -48,7 +48,13 @@ data class VersionUpdate(
     /** 一句话概括这一版，来自 CHANGELOG.md 版本标题下的首段。 */
     val summary: String = "",
     /** 结构化条目；来自内置 changelog.json 时有值，来自 GitHub Release 时为空。 */
-    val items: List<ChangelogItem> = emptyList()
+    val items: List<ChangelogItem> = emptyList(),
+    /**
+     * 该 Release 的 versionCode（从正文的 `<!-- aigo-versionCode:N -->` 读出）。
+     * 内置 changelog.json 没有这个值，为 null。
+     * 用途：自动检查的去重标记靠它区分「同版本号重发的修复版」。
+     */
+    val versionCode: Int? = null
 )
 
 /** 拉取到的更新信息：最新版本号 + 从当前版本到最新的更新日志。 */
@@ -276,7 +282,8 @@ class UpdateCheckService @Inject constructor(
             asset = selectUpdateAsset(release.assets, release.rawTag, preferredAbiToken(Build.SUPPORTED_ABIS.toList())),
             publishedAt = release.publishedAt,
             summary = summary,
-            items = items
+            items = items,
+            versionCode = release.versionCode
         )
     }
 

@@ -59,6 +59,20 @@ class UpdateCheckSettingsRepository @Inject constructor(
     }
 
     /**
+     * 已经主动弹窗提醒过的版本标记（`tag#versionCode`）。
+     *
+     * 用途：自动检查改成「每次打开都查」后，避免同一个新版本被反复弹窗。
+     * 带 versionCode 是因为同版本号可以重发（只改内容不升版本号），
+     * 只看 tag 会把修复版也当成「已提醒过」而漏掉。
+     */
+    fun getPromptedMarker(): String? = prefs.getString(KEY_PROMPTED_MARKER, null)
+
+    /** 记录已弹窗提醒过的版本，之后不再自动弹。 */
+    fun markPrompted(marker: String) {
+        prefs.edit().putString(KEY_PROMPTED_MARKER, marker).apply()
+    }
+
+    /**
      * 把版本与更新信息写入 `~/.nox/update-info.json`（宿主 filesDir/nox/），
      * 供容器内 AI 读取（当前版本、更新通道、最近检查时间、最新版本与逐版本更新日志）。
      * 写入失败静默，不影响检测流程。
@@ -102,6 +116,9 @@ class UpdateCheckSettingsRepository @Inject constructor(
         const val KEY_CHANNEL = "update_channel"
         const val KEY_LAST_CHECKED = "last_checked_date"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
+
+        /** 已弹窗提醒过的版本标记（`tag#versionCode`），避免同一新版本反复弹窗。 */
+        const val KEY_PROMPTED_MARKER = "prompted_version_marker"
     }
 }
 

@@ -763,7 +763,7 @@ private fun ReleaseNotesCard(
         // 规格：默认展示最新 PREVIEW_COUNT 个版本且全部全文展开（不折叠）；
         // 只有总数超过它时才出现「更多」入口，点开后展示全部版本。
         // 因此判据必须是 > PREVIEW_COUNT，而不是 > 1：
-        // 总数不足 5 个时已经全展示完了，再给入口只会点了没变化。
+        // 总数不足 3 个时已经全展示完了，再给入口只会点了没变化。
         if (releases.size > PREVIEW_COUNT) {
             Spacer(Modifier.height(Spacing.sm))
             Row(
@@ -915,4 +915,4 @@ private fun formatReleaseDate(iso: String): String {
     }.getOrDefault("")
 }
 
-private const val PREVIEW_COUNT = 5
+private const val PREVIEW_COUNT = 3

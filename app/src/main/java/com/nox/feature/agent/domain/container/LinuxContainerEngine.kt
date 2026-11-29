@@ -864,6 +864,19 @@ class LinuxContainerEngine @Inject constructor(
         // profile.extraArgs 故意不传：那是 PRoot 专属参数（--link2symlink 等），
         // tawcroot 不认识会当 unknown option 退出。
 
+        // 选项到此结束，后面跟的是客户机命令。
+        // tawcroot 的用法是 `tawcroot [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]`，
+        // 缺这个 `--` 时它会把第一个命令参数（/bin/sh）当成未知选项，直接以
+        // `tawcroot: unknown option: /bin/sh` 退出——容器里所有命令全失效。
+        // PRoot 不需要这个分隔符，所以这行是 tawcroot 分支独有的。
+        argv.add("--")
+
+        // 自检：argv 一旦不符规范，容器里所有命令都会失效且报错难懂。
+        // 构建期就记一条错误日志，把问题暴露在日志里而不是等用户撞上。
+        tawcrootArgvProblems(argv).takeIf { it.isNotEmpty() }?.let { problems ->
+            FileLogger.e(TAG, "tawcroot argv 不合规范: ${problems.joinToString("；")}（argv=$argv）")
+        }
+
         return argv
     }
 
@@ -1011,4 +1024,40 @@ class LinuxContainerEngine @Inject constructor(
         }
         return processBuilder
     }
+}
+
+/**
+ * tawcroot 的 argv 规范校验（供构建与单测共用）。
+ *
+ * tawcroot 的用法是 `tawcroot [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]`，
+ * 与 PRoot 有三处硬性差异，任一处不满足都会让容器里**所有命令失效**：
+ *
+ *  1. 必须有 `--` 分隔选项与命令。缺了它，第一个命令参数（/bin/sh）会被当成未知选项，
+ *     报 `tawcroot: unknown option: /bin/sh` 直接退出。2026-11-30 实机踩到过。
+ *  2. 没有 `-0`（内置 fake-root）与 `-w`（用 cd 代替），传了会当未知选项。
+ *  3. `-b` 必须 `src:dst` 形式，缺冒号直接 exit 84。
+ *
+ * @return 不满足的项；空列表表示合规。
+ */
+internal fun tawcrootArgvProblems(argv: List<String>): List<String> {
+    val problems = mutableListOf<String>()
+    val sep = argv.indexOf("--")
+    if (sep < 0) {
+        problems += "缺少 `--` 分隔符：第一个命令参数会被当成未知选项"
+    } else if (sep == argv.lastIndex) {
+        problems += "`--` 之后没有命令"
+    }
+    if ("-0" in argv) problems += "包含 PRoot 专属参数 -0"
+    if ("-w" in argv) problems += "包含 PRoot 专属参数 -w"
+    argv.forEachIndexed { i, token ->
+        if (token == "-b") {
+            val bind = argv.getOrNull(i + 1)
+            if (bind == null) {
+                problems += "第 $i 个 -b 后缺少绑定值"
+            } else if (!bind.contains(':')) {
+                problems += "-b 的绑定值 `$bind` 不是 src:dst 形式"
+            }
+        }
+    }
+    return problems
 }

@@ -783,19 +783,40 @@ private val UPDATE_ASSET_PREFIXES = listOf("AiGo", "nox")
 /**
  * 从 Release 资产里挑出更新包。
  *
- * 资产命名由 CI 决定（`AiGo-<架构>-<版本>-<摘要>.apk`，见 `.github/workflows/android-release.yml`）。
- * 同一 Release 里还混着 `mapping.txt.gz`，所以只认 `.apk` 结尾；精确名没命中时依次退让为
- * 「含架构段」→ `universal`，都不命中返回 null（该版本没有可用安装包，只能去浏览器下载）。
- * 一律按 API 返回的资产名匹配，不自己拼下载 URL——CI 曾因段序拼错导致资产匹配不上。
+ * 资产命名由 CI 决定（`AiGo-<架构>-<版本>[-vc<N>][-<摘要>]-<日期>.apk`，
+ * 见 `.github/workflows/android-release.yml`）。同一 Release 里还混着 `mapping.txt.gz`，
+ * 所以只认 `.apk` 结尾。
+ *
+ * **为什么不能简单地取第一个前缀匹配**：2026-11-29 把版本码编进资产名时，
+ * GitHub 不会删掉同名 tag 下的旧资产，于是一个 Release 里同时存在
+ *   AiGo-arm64-1.0.7-20261129.apk        （旧，vc197）
+ *   AiGo-arm64-1.0.7-vc198-20261129.apk （新，vc198）
+ * 前缀匹配会先命中旧包，装完仍是 197，下次检查又提示有更新——无限循环。
+ * 所以带 `-vc<N>` 的资产优先级更高，号大者胜出；都带或都不带时维持列表顺序。
+ *
+ * 退让顺序：精确名 → 带 vc 的架构包 → 架构包 → universal。
  */
 internal fun selectUpdateAsset(assets: List<UpdateAsset>, rawTag: String, abiToken: String?): UpdateAsset? {
     val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+
+    /** 从单个资产名里取 `-vc<N>-` 的 N；无则 null。 */
+    fun versionCodeOf(name: String): Int? =
+        Regex("""-vc(\d+)-""").find(name)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** 带版本码的优先，号大的优先；与 versionCode 缺失（旧包）时排后面。 */
+    fun bestOf(candidates: List<UpdateAsset>): UpdateAsset? = candidates
+        .maxWithOrNull(
+            compareBy<UpdateAsset> { versionCodeOf(it.name) ?: -1 }
+                // 同号（或都无号）时保持 API 返回顺序：用负下标让靠前者胜出
+                .thenBy { -apks.indexOf(it) }
+        )
+
     for (prefix in UPDATE_ASSET_PREFIXES) {
         if (abiToken != null) {
             apks.firstOrNull { it.name.equals("$prefix-$abiToken-$rawTag.apk", ignoreCase = true) }?.let { return it }
-            apks.firstOrNull { it.name.startsWith("$prefix-$abiToken-", ignoreCase = true) }?.let { return it }
+            bestOf(apks.filter { it.name.startsWith("$prefix-$abiToken-", ignoreCase = true) })?.let { return it }
         }
-        apks.firstOrNull { it.name.startsWith("$prefix-universal-", ignoreCase = true) }?.let { return it }
+        bestOf(apks.filter { it.name.startsWith("$prefix-universal-", ignoreCase = true) })?.let { return it }
     }
     return null
 }

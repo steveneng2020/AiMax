@@ -113,6 +113,40 @@ if [ -f scripts/check_changelog_ready.py ]; then
   fi
 fi
 
+# ---------- 1a-6. 更新日记的「新增」条目必须有改动支撑 ----------
+# 踩过的坑（2026-11-29，连犯两次）：
+#   v1.0.7 的日记先写成「新增：对话分支 / LaTeX / 提示词片段管理」，
+#   再改成「4 条：三项 P0 + 提示词」。查证后全部站不住——
+#   这三项在 v1.0.0（e275f7a，上游 Nox 基线）就已存在，本版根本没碰。
+#   根因是按名字查：字符串资源在基线里就有，不等于本版做了改动。
+# 规则：日记里「新增」类条目必须带实现标识符（括号内），
+#       且该标识符必须在本次提交范围内确实被新增。
+if [ -f scripts/check_changelog_claims.py ]; then
+  if python3 scripts/check_changelog_claims.py --quiet >/tmp/precommit_claims.log 2>&1; then
+    green "  ✔ 更新日记条目有改动支撑"
+  else
+    red "  ✘ 更新日记声称的新增在本版代码里查不到："
+    sed 's/^/      /' /tmp/precommit_claims.log
+    fail=1
+  fi
+fi
+
+# ---------- 1a-7. 重复实现检查（只提示，不拦） ----------
+# 踩过的坑（2026-11-29）：给「运行中插话」新造了 steerQueues/enqueueSteer/drainSteer，
+# 理由是误判「既有 Steer 只有轮末排队」。实际既有机制（interjectQueuedRequest +
+# AgentNotificationCenter + batchResults 注入）本就在同一时刻生效，新实现反而更弱。
+# 根因：搜的是名字（Steer），没读真正的注入点。
+if [ -f scripts/check_duplicate_mechanism.py ]; then
+  if python3 scripts/check_duplicate_mechanism.py >/tmp/precommit_dup.log 2>&1; then
+    if grep -q '^\[WARN\]' /tmp/precommit_dup.log; then
+      yellow "  ⚠ 可能重复实现了既有能力（不拦，但请确认）："
+      sed -n '/^\[WARN\]/,$p' /tmp/precommit_dup.log | head -12 | sed 's/^/      /'
+    else
+      green "  ✔ 无重复实现信号"
+    fi
+  fi
+fi
+
 # ---------- 1b. UI 改动的量化验收 ----------
 # 踩过的坑（本项就是因为这个才加的）：改了面板布局，靠目测整屏截图判「通过」，
 # 实际数值列右边缘相差 107px——数字在中间飘、单位孤零零贴右。

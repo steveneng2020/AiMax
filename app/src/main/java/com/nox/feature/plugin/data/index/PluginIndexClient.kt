@@ -164,7 +164,8 @@ class PluginIndexClient @Inject constructor(
 
     suspend fun download(
         asset: PluginReleaseAsset,
-        candidates: List<String>? = null
+        candidates: List<String>? = null,
+        onProgress: ((downloaded: Long, total: Long) -> Unit)? = null
     ): DownloadedPluginPackage = withContext(Dispatchers.IO) {
         if (asset.size > MAX_ARCHIVE_BYTES) {
             throw PluginIndexException("资产超过上限: ${asset.size}")
@@ -175,7 +176,7 @@ class PluginIndexClient @Inject constructor(
         val failures = mutableListOf<String>()
         for (candidate in urls) {
             val result = runCatching {
-                getBytes(candidate, maxBytes, noCache = true)
+                getBytes(candidate, maxBytes, noCache = true, onProgress = onProgress)
             }
             result.getOrNull()?.let { bytes ->
                 val file = File(context.cacheDir, "plugin-${sha256(bytes).take(16)}.zip")
@@ -256,7 +257,8 @@ class PluginIndexClient @Inject constructor(
     private fun getBytes(
         url: String,
         maxBytes: Long,
-        noCache: Boolean
+        noCache: Boolean,
+        onProgress: ((downloaded: Long, total: Long) -> Unit)? = null
     ): ByteArray {
         val builder = Request.Builder().url(url).header("User-Agent", "aicode-plugin-index")
         if (noCache) builder.cacheControl(CacheControl.Builder().noCache().build())
@@ -272,14 +274,22 @@ class PluginIndexClient @Inject constructor(
             )
             val buffer = ByteArray(64 * 1024)
             var total = 0L
+            var lastReported = 0L
             while (true) {
                 val read = stream.read(buffer)
                 if (read < 0) break
                 total += read
                 if (total > maxBytes) throw IOException("内容超过大小上限")
                 output.write(buffer, 0, read)
+                // 每 256KB 报一次：太频繁会刷爆重组，太疏又会让进度条一顿一顿。
+                // 总大小未知（分块响应）时 declared 为 -1，仍按已下载字节报，UI 退化成不确定进度。
+                if (onProgress != null && total - lastReported >= PROGRESS_REPORT_BYTES) {
+                    lastReported = total
+                    onProgress(total, declared)
+                }
             }
             if (total == 0L) throw IOException("空响应")
+            onProgress?.invoke(total, declared)
             return output.toByteArray()
         }
     }
@@ -318,6 +328,9 @@ class PluginIndexClient @Inject constructor(
 
     private companion object {
         const val GITHUB_API = "https://api.github.com"
+
+        /** 下载进度回调间隔：每 256KB 报一次，避免过度重组。 */
+        const val PROGRESS_REPORT_BYTES = 256L * 1024
         const val MAX_INDEX_BYTES = 2L * 1024 * 1024
         const val MAX_ARCHIVE_BYTES = 16L * 1024 * 1024
     }

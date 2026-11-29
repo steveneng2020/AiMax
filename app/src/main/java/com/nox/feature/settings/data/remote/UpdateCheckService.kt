@@ -98,11 +98,37 @@ class UpdateCheckService @Inject constructor(
                 // 以前这里写的是 `fetchReleases() ?: return@runCatching UpToDate`——
                 // 于是 GitHub 匿名配额耗尽（HTTP 403）被静默当成「已是最新」，
                 // 用户看到的是「一会儿能检测到新版本、一会儿检测不到」，像有延迟。
-                val outcome = fetchReleases()
+                //
+                // 现在三级兑底：API → atom（不耗配额）→ 本地快照。
+                // 只要 atom 能通，版本判定就不会因为配额被卡住。
+                var outcome = fetchReleases()
+                if (outcome !is ReleasesFetch.Ok) {
+                    FileLogger.w(TAG, "API 通道不可用（${outcome.describe()}），改试 atom")
+                    val viaAtom = fetchReleasesFromAtom()
+                    if (viaAtom is ReleasesFetch.Ok) {
+                        // atom 拿不到正文里的 versionCode，但资产名里有。
+                        // 只查最顶上一个（最新版），多查只是多打一次网页请求。
+                        // 拿不到也不影响：isNewer 会退化为只比 versionName。
+                        val top = viaAtom.releases.firstOrNull()
+                        val withCode = if (top != null && top.versionCode == null) {
+                            val code = fetchAssetVersionCode(top.rawTag)
+                            if (code != null) {
+                                FileLogger.i(TAG, "atom 通道从资产名补到 versionCode=$code")
+                                viaAtom.releases.map { if (it.rawTag == top.rawTag) it.copy(versionCode = code) else it }
+                            } else {
+                                viaAtom.releases
+                            }
+                        } else {
+                            viaAtom.releases
+                        }
+                        outcome = ReleasesFetch.Ok(withCode)
+                    }
+                }
                 val releases = when (outcome) {
                     is ReleasesFetch.Ok -> outcome.releases
                     else -> {
-                        // 失败时优先用上一份成功快照判定：限流/断网时宁可给出「基于 N 小时前的数据」，
+                        // API 与 atom 都不可用（完全断网），才退到本地快照。
+                        // 限流时宁可给出「基于 N 小时前的数据」，
                         // 也不能把「没问到」说成「没有新版本」。
                         val cached = readCachedReleases()
                         if (cached.isNullOrEmpty()) {
@@ -196,8 +222,13 @@ class UpdateCheckService @Inject constructor(
     suspend fun fetchAllReleases(): List<VersionUpdate> = withContext(Dispatchers.IO) {
         val bundled = readBundledChangelog()
         val remote = runCatching {
-            // 同上：失败（限流/断网）时退到本地快照，别让关于页因为一次 403 变成空列表。
-            val remoteReleases = when (val outcome = fetchReleases()) {
+            // 同上：API 失败时先试 atom，再退到本地快照，别让关于页因为一次 403 变成空列表。
+            var outcome = fetchReleases()
+            if (outcome !is ReleasesFetch.Ok) {
+                val viaAtom = fetchReleasesFromAtom()
+                if (viaAtom is ReleasesFetch.Ok) outcome = viaAtom
+            }
+            val remoteReleases = when (outcome) {
                 is ReleasesFetch.Ok -> outcome.releases
                 else -> {
                     FileLogger.w(TAG, "拉取更新日记失败: ${outcome.describe()}")
@@ -301,6 +332,99 @@ class UpdateCheckService @Inject constructor(
         FileLogger.w(TAG, "拉取 Release 异常: ${it.javaClass.simpleName}: ${it.message}")
         ReleasesFetch.NetworkError(it.message)
     }
+
+    /**
+     * atom 兜底通道：`/releases.atom` 是网页端点，**不消耗 API 配额**。
+     *
+     * 为什么需要它：GitHub 未登录的 REST 接口按出口 IP 限 60 次/小时，
+     * 而 `PluginIndexClient`、插件商店也用同一份配额。配额耗尽时更新检查拿不到数据，
+     * 只能报错让用户等——但等回来往往又被打满。atom 没这个限制，能保证版本判定始终可用。
+     *
+     * 能拿到什么：版本号、更新时间、完整更新日记（HTML，需转纯文本）。
+     * 拿不到什么：`<!-- aigo-versionCode:N -->` 注释会被 GitHub 剥离，所以无法区分
+     * 「同版本号重发的修复版」。调用方需把 [ReleaseInfo.versionCode] 当作 null 处理。
+     */
+    private fun fetchReleasesFromAtom(): ReleasesFetch = runCatching {
+        val req = okhttp3.Request.Builder()
+            .url(GITHUB_RELEASES_ATOM)
+            .header("Accept", "application/atom+xml")
+            .build()
+        SHARED_CLIENT.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                FileLogger.w(TAG, "拉取 atom 失败: HTTP ${resp.code}")
+                return@use ReleasesFetch.HttpError(resp.code, null)
+            }
+            val body = resp.body?.string().orEmpty()
+            val parsed = parseAtomFeed(body)
+            if (parsed.isEmpty()) {
+                FileLogger.w(TAG, "atom 解析为空，正文长度 ${body.length}")
+                ReleasesFetch.ParseError
+            } else {
+                FileLogger.i(TAG, "通过 atom 兜底拿到 ${parsed.size} 个版本")
+                ReleasesFetch.Ok(parsed)
+            }
+        }
+    }.getOrElse {
+        FileLogger.w(TAG, "拉取 atom 异常: ${it.javaClass.simpleName}: ${it.message}")
+        ReleasesFetch.NetworkError(it.message)
+    }
+
+    /**
+     * 解析 atom feed。
+     *
+     * 结构：`<entry>` 里 `<id>` 末尾是 tag，`<updated>` 是时间，
+     * `<content type="html">` 是转义过的更新日记。
+     * atom 只返回最近 10 个版本，对更新检查足够（只需知道有没有新版）。
+     */
+    private fun parseAtomFeed(xml: String): List<ReleaseInfo> {
+        if (xml.isBlank()) return emptyList()
+        val entries = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL)
+            .findAll(xml)
+            .map { it.groupValues[1] }
+            .toList()
+        return entries.mapNotNull { entry ->
+            val id = Regex("<id>([^<]+)</id>").find(entry)?.groupValues?.get(1) ?: return@mapNotNull null
+            // id 形如 tag:github.com,2008:Repository/1465461154/v1.0.7，取最后一段
+            val rawTag = id.substringAfterLast('/').trim()
+            if (rawTag.isBlank()) return@mapNotNull null
+            val version = parseVersionTag(rawTag) ?: return@mapNotNull null
+            val updated = Regex("<updated>([^<]+)</updated>").find(entry)?.groupValues?.get(1).orEmpty()
+            val contentHtml = Regex(
+                "<content[^>]*>(.*?)</content>",
+                setOf(RegexOption.DOT_MATCHES_ALL)
+            ).find(entry)?.groupValues?.get(1).orEmpty()
+            ReleaseInfo(
+                version = version,
+                rawTag = rawTag,
+                // atom 的日记是 HTML，需转回 CHANGELOG 的 `- **短语**：说明` 形式，
+                // 否则 parseReleaseNotes 认不出条目，关于页会退化成一大段纯文本。
+                notes = atomHtmlToNotes(contentHtml),
+                prerelease = false, // atom 不标预发布；稳定版通道用不到，最新版通道会少 RC
+                publishedAt = updated,
+                assets = emptyList(), // atom 没有资产列表，应用内下载不可用，只能跳浏览器
+                // atom 正文里的注释被 GitHub 剥掉，但资产名里带 -vc<N>，从那边取。
+                // 资产名要另外请求 expanded_assets，这里先留空，由 needVersionCode 补。
+                versionCode = null
+            )
+        }
+    }
+
+    /**
+     * 从 `releases/expanded_assets/<tag>` 页拿资产名，解析出 `-vc<N>-` 里的 versionCode。
+     *
+     * 这个端点是网页端口，不消耗 API 配额（实测 HTTP 200）——这是 atom 兜底通道
+     * 仍能区分「同版本号修复版」的关键。返回 null 表示该 Release 没带版本码（旧包）
+     * 或请求失败，调用方退化为「只比 versionName」。
+     */
+    private fun fetchAssetVersionCode(rawTag: String): Int? = runCatching {
+        val url = "https://github.com/steveneng2020/AiGo/releases/expanded_assets/$rawTag"
+        val req = okhttp3.Request.Builder().url(url).build()
+        SHARED_CLIENT.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val html = resp.body?.string().orEmpty()
+            parseVersionCodeFromAssetName(html)
+        }
+    }.getOrNull()
 
     /** 把 Releases API 的 JSON 数组解析成 [ReleaseInfo]；结构不符返回 null。 */
     private fun parseReleasesBody(body: String): List<ReleaseInfo>? {
@@ -532,6 +656,13 @@ class UpdateCheckService @Inject constructor(
 
     private companion object {
         const val GITHUB_RELEASES_API = "https://api.github.com/repos/steveneng2020/AiGo/releases"
+
+        /**
+         * atom 备用通道。网页端点，**不走 API 配额**（实测 HTTP 200，1.1s）。
+         * 代价：不带 versionCode 标记、不带资产列表、不标预发布。
+         */
+        const val GITHUB_RELEASES_ATOM = "https://github.com/steveneng2020/AiGo/releases.atom"
+
         const val SHA256_PREFIX = "sha256:"
 
         const val TAG = "UpdateCheck"
@@ -575,6 +706,57 @@ internal fun rateLimitWaitMinutes(resetAtEpochSeconds: Long, nowEpochMillis: Lon
     val waitSeconds = resetAtEpochSeconds - nowEpochMillis / 1000
     if (waitSeconds <= 0) return 1
     return ((waitSeconds + 59) / 60).toInt()
+}
+
+/**
+ * 从资产名里抠版本码：`AiGo-arm64-1.0.7-vc197-20261129.apk` → 197。
+ *
+ * 单个 HTML 里有多个同名条目（文件、校验、镜像都指向同一 APK），取第一个匹配就够。
+ * 找不到返回 null：旧 Release 的资产名里没这段，调用方退化为「只比 versionName」。
+ */
+internal fun parseVersionCodeFromAssetName(html: String): Int? {
+    if (html.isBlank()) return null
+    val m = Regex("""AiGo-[a-z0-9_]+-[0-9.]+-vc(\d+)-""").find(html) ?: return null
+    return m.groupValues[1].toIntOrNull()
+}
+
+/**
+ * atom 的 HTML 正文 → CHANGELOG 风格纯文本。
+ *
+ * 只处理本仓库用到的四种结构：段落、`<h3>` 小标题、`<li><strong>X</strong>：说明` 条目、
+ * `<strong>`/`<code>` 内联标记。认不出的标签一律剥掉，宁可少样式也不要吐标签。
+ *
+ * 放在文件级是为了能单测：它是 atom 兜底通道的唯一格式转换点，
+ * 一旦转错，关于页会把 HTML 标签当正文显示，或条目全丢。
+ */
+internal fun atomHtmlToNotes(html: String): String {
+    if (html.isBlank()) return ""
+    var s = html
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&") // 放最后，避免把 &amp;lt; 二次解码
+    s = s.replace(Regex("<h3>\\s*(.*?)\\s*</h3>", RegexOption.DOT_MATCHES_ALL)) { m ->
+        "\n### ${m.groupValues[1].trim()}\n"
+    }
+    s = s.replace(Regex("<li>\\s*(.*?)\\s*</li>", RegexOption.DOT_MATCHES_ALL)) { m ->
+        "\n- ${m.groupValues[1].trim()}\n"
+    }
+    s = s.replace(Regex("<p>\\s*(.*?)\\s*</p>", RegexOption.DOT_MATCHES_ALL)) { m ->
+        "\n${m.groupValues[1].trim()}\n"
+    }
+    // <strong>X</strong> → **X**，让 parseReleaseNotes 的条目正则能认出来
+    s = s.replace(Regex("<strong>\\s*(.*?)\\s*</strong>", RegexOption.DOT_MATCHES_ALL)) { m ->
+        "**${m.groupValues[1].trim()}**"
+    }
+    s = s.replace(Regex("</?code>"), "")
+    s = s.replace(Regex("<[^>]+>"), "") // 剩余未知标签直接剥掉
+    return s.lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
+        .trim()
 }
 
 /**

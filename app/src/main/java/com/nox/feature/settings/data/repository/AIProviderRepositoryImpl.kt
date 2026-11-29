@@ -8,6 +8,7 @@ import com.nox.feature.settings.data.local.entity.AIProviderEntity
 import com.nox.feature.settings.domain.model.AIProviderConfig
 import com.nox.feature.settings.domain.model.DEFAULT_KEY_WEIGHT
 import com.nox.feature.settings.domain.model.KeyRotationStrategy
+import com.nox.feature.settings.domain.model.MAX_KEY_NOTE_LENGTH
 import com.nox.feature.settings.domain.model.MAX_KEY_WEIGHT
 import com.nox.feature.settings.domain.model.ProviderKey
 import com.nox.feature.settings.domain.model.ProviderType
@@ -42,17 +43,41 @@ class AIProviderRepositoryImpl @Inject constructor(
             if (raw.isBlank()) emptyMap()
             else runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
 
-        /** 解析多 Key 存储串：每行 `值|权重`；旧数据无 `|` 时权重取默认值。 */
+        /**
+         * 解析多 Key 存储串：每行 `值|权重|备注`。
+         *
+         * 兼容三种历史格式：
+         *  - `值`              最早期，无权重无备注
+         *  - `值|权重`          加权重时
+         *  - `值|权重|备注`      本轮新增
+         *
+         * 备注放最后一段，因为它可能含 `|`（用户手写的备注什么都可能出现），
+         * 而权重必须是数字。所以按 `|` 分成三段：首段=值，中段=权重，
+         * 剩下的全部拼回备注。不能用 lastIndexOf：那段代码假设末尾是权重，
+         * 加入备注后会直接把备注当权重解析。
+         */
         private fun parseProviderKeys(raw: String): List<ProviderKey> =
             raw.split("\n").mapNotNull { line ->
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
-                val sep = trimmed.lastIndexOf('|')
-                if (sep < 0) return@mapNotNull ProviderKey(trimmed)
-                val value = trimmed.substring(0, sep).trim()
+                val parts = trimmed.split("|", limit = 3)
+                val value = parts[0].trim()
                 if (value.isEmpty()) return@mapNotNull null
-                val weight = trimmed.substring(sep + 1).trim().toIntOrNull() ?: DEFAULT_KEY_WEIGHT
-                ProviderKey(value, weight.coerceIn(0, MAX_KEY_WEIGHT))
+                if (parts.size == 1) return@mapNotNull ProviderKey(value)
+                val weight = parts[1].trim().toIntOrNull() ?: DEFAULT_KEY_WEIGHT
+                val note = if (parts.size >= 3) {
+                    parts[2].trim().take(MAX_KEY_NOTE_LENGTH)
+                } else {
+                    ""
+                }
+                ProviderKey(value, weight.coerceIn(0, MAX_KEY_WEIGHT), note = note)
+            }
+
+        /** 序列化多 Key：备注为空时不写第三段，保持与旧版存储完全一致的形状。 */
+        internal fun encodeProviderKeys(keys: List<ProviderKey>): String =
+            keys.joinToString("\n") { key ->
+                val note = key.note.take(MAX_KEY_NOTE_LENGTH)
+                if (note.isEmpty()) "${key.value}|${key.weight}" else "${key.value}|${key.weight}|$note"
             }
     }
 
@@ -169,7 +194,7 @@ class AIProviderRepositoryImpl @Inject constructor(
             type = type.name,
             apiKey = KeystoreCipher.encryptString(apiKey),
             multiKeyEnabled = multiKeyEnabled,
-            apiKeys = KeystoreCipher.encryptString(apiKeys.joinToString("\n") { "${it.value}|${it.weight}" }),
+            apiKeys = KeystoreCipher.encryptString(encodeProviderKeys(apiKeys)),
             keyRotationStrategy = keyRotationStrategy.name,
             keyFailoverThreshold = keyFailoverThreshold,
             keyCooldownMinutes = keyCooldownMinutes,

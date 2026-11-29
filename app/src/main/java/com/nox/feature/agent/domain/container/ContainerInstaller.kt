@@ -190,7 +190,7 @@ class ContainerInstaller @Inject constructor(
                 context.assets.open("nox/git-credential-nox").use { input ->
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
-                // 对所有用户赋可执行位（proot 进程以 App uid 运行，参照 [copyAsset] 的 0o111 模式）。
+                // 对所有用户赋可执行位（proot 进程以 App uid 运行，与 [copyAsset] 的 0o111 模式一致）。
                 if (!dest.setExecutable(true, false)) {
                     FileLogger.w(TAG, "setExecutable 返回 false: ${dest.absolutePath}")
                 }
@@ -364,6 +364,20 @@ class ContainerInstaller @Inject constructor(
     /** proot 的动态依赖库目录（libtalloc.so / libandroid-shmem.so），由 LD_LIBRARY_PATH 指向。 */
     val prootLibDir: File
         get() = nativeLibDir
+
+    /**
+     * tawcroot 可执行文件（seccomp systrap 的 PRoot 替代品，静态无 libc 依赖）。
+     *
+     * 与 PRoot 一样放在 nativeLibraryDir：这是 App 目录里唯一允许 execve 的位置。
+     * 它是静态 ET_EXEC，不需要 loader，也不需要 LD_LIBRARY_PATH。
+     * 2026-11-29 上游同步：只在 armsolo/universal 包里存在，x86solo 没有这个文件，
+     * 所以 [hasTawcroot] 必须用 isFile 判断而不是靠构建变体。
+     */
+    val tawcrootBin: File
+        get() = File(nativeLibDir, "libtawcroot.so")
+
+    /** tawcroot 二进制是否随包分发且可执行。 */
+    fun hasTawcroot(): Boolean = tawcrootBin.isFile
 
     /**
      * 内置容器的 PRoot 临时目录（Android 没有 /tmp）。**私有**：容器启动一律走 [prootTmpDirFor]，

@@ -82,6 +82,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -748,13 +749,19 @@ private fun SessionListContent(
             restore = { it.toSet() }
         )
     ) { mutableStateOf(emptySet<String>()) }
-    // 被折叠的分组：记住 groupKey 而不是下标，会话增减时不会错位为另一组
-    var collapsedGroups by rememberSaveable(
-        stateSaver = listSaver<Set<String>, String>(
-            save = { it.toList() },
-            restore = { it.toSet() }
+    // 被折叠的分组：记住 groupKey 而不是下标，会话增减时不会错位为另一组。
+    // 2026-11-29 上游同步：以前用 rememberSaveable，只能在旋转屏幕/系统回收进程时
+    // 靠 savedInstanceState 恢复，用户主动关掉 App 再打开就回到全部展开。
+    // 改用 SharedPreferences 持久化，每次点击立即落盘。
+    val context = LocalContext.current
+    val collapseStore = remember {
+        context.getSharedPreferences("session_group_collapse", android.content.Context.MODE_PRIVATE)
+    }
+    var collapsedGroups by remember {
+        mutableStateOf(
+            collapseStore.getStringSet("collapsed_groups", emptySet())?.toSet() ?: emptySet()
         )
-    ) { mutableStateOf(emptySet<String>()) }
+    }
     val groups = remember(sessions) {
         val now = System.currentTimeMillis()
         val pinned = sessions.filter { it.isPinned }
@@ -788,6 +795,8 @@ private fun SessionListContent(
                             } else {
                                 collapsedGroups + group.groupKey
                             }
+                            // 每次点击立即落盘，不等退出页面
+                            collapseStore.edit().putStringSet("collapsed_groups", collapsedGroups).apply()
                         }
                     }
                 )

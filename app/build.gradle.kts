@@ -343,7 +343,10 @@ android {
                 "**/libproot-loader.so",
                 "**/libproot-loader32.so",
                 "**/libtalloc.so",
-                "**/libandroid-shmem.so"
+                "**/libandroid-shmem.so",
+                // tawcroot 同为外部预编译产物（静态 ET_EXEC，-nostdlib 构建），
+                // 被 strip 会破坏入口点与段布局，启动直接 segfault。
+                "**/libtawcroot.so"
             )
         }
         resources {

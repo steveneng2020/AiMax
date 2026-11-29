@@ -558,6 +558,8 @@ private fun ProfileEditSheet(
     var name by remember { mutableStateOf(initial?.name ?: "") }
     // 是否设为默认容器（仅本地镜像生效；默认容器是远程模式下本地 MCP 等服务的运行容器）
     var setAsDefault by remember { mutableStateOf(initial?.id == defaultContainerId) }
+    // 实验性：基于 seccomp systrap 的 PRoot 替代运行时
+    var useTawcroot by remember { mutableStateOf(initial?.useTawcroot ?: false) }
     // 本地镜像字段
     var shellPath by remember { mutableStateOf(initial?.shellPath ?: "/bin/sh") }
     val bindingsList = remember {
@@ -740,6 +742,37 @@ private fun ProfileEditSheet(
                             }
                         }
 
+                        // 实验性：tawcroot 运行时（seccomp systrap，PRoot 替代品）。
+                        // 2026-11-29 上游同步：宣传点是与 PRoot 相比显著提升构建速度。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.container_use_tawcroot),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.container_use_tawcroot_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            AppSwitch(
+                                checked = useTawcroot,
+                                onCheckedChange = { useTawcroot = it }
+                            )
+                        }
+
                         // 设为默认容器：远程工作区模式下本地 MCP 等服务的运行容器
                         Row(
                             modifier = Modifier
@@ -858,7 +891,8 @@ private fun ProfileEditSheet(
                                 .toMap(),
                             pickedUri = finalUri,
                             selectedConnId = selectedConnId,
-                            remotePath = remotePath
+                            remotePath = remotePath,
+                            useTawcroot = useTawcroot
                         )
                         if (profile != null) {
                             onConfirm(profile, setAsDefault && profile.mode == ExecutionMode.LOCAL_PROOT)
@@ -1175,7 +1209,8 @@ private fun buildProfile(
     env: Map<String, String>,
     pickedUri: String?,
     selectedConnId: String,
-    remotePath: String
+    remotePath: String,
+    useTawcroot: Boolean = false
 ): ContainerProfile? {
     return when (mode) {
         ExecutionMode.LOCAL_PROOT -> {
@@ -1192,7 +1227,8 @@ private fun buildProfile(
                     ContainerProfile.DEFAULT_PROOT_ARGS else args,
                 env = env,
                 isBuiltin = rootfsSource is RootfsSource.Asset,
-                mode = ExecutionMode.LOCAL_PROOT
+                mode = ExecutionMode.LOCAL_PROOT,
+                useTawcroot = useTawcroot
             )
         }
 

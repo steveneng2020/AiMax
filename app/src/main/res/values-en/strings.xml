@@ -2298,4 +2298,10 @@
     <string name="settings_a11y_service_row">Accessibility service</string>
     <string name="settings_a11y_state_enabled">Enabled</string>
     <string name="settings_a11y_state_disabled">Not connected</string>
+    <!-- 插件安装进度（与中文 zh 同步新增） -->
+    <string name="plugins_probing">Detecting download route…</string>
+    <string name="plugins_downloading">Downloading plugin…</string>
+    <string name="plugins_downloading_percent">Downloading %1$d%%…</string>
+    <string name="plugins_verifying">Verifying plugin…</string>
+    <string name="plugins_installing">Installing…</string>
 </resources>

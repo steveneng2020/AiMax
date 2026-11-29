@@ -30,7 +30,14 @@ data class ContainerProfile(
     /** 该 profile 的执行模式：本地 PRoot 容器 or 远程 SSH。选中时据此切全局 [ExecutionMode]。 */
     val mode: ExecutionMode = ExecutionMode.LOCAL_PROOT,
     /** 添加时间（毫秒时间戳），容器列表按此降序排列；旧数据/内置默认 0 排最后。 */
-    val createdAt: Long = 0
+    val createdAt: Long = 0,
+    /**
+     * 使用 tawcroot 运行时（实验性）：基于 seccomp systrap 的 PRoot 替代品。
+     *
+     * 仅 Android 10+ 的 64 位设备可用；异常时关掉本开关即可回到 PRoot。
+     * 开启后 [extraArgs] 这类 PRoot 专属参数不会传给 tawcroot。
+     */
+    val useTawcroot: Boolean = false
 ) {
     companion object {
         const val BUILTIN_ID = "builtin-alpine"

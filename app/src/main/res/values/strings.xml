@@ -2250,6 +2250,13 @@
     <string name="plugins_installing">正在安装…</string>
     <string name="plugins_probing">正在检测下载线路…</string>
     <string name="plugins_downloading">正在下载插件包…</string>
+    <string name="plugins_downloading_percent">正在下载 %1$d%%…</string>
+    <string name="plugins_verifying">正在校验插件包…</string>
+    <string name="provider_key_note_edit">编辑备注</string>
+    <string name="provider_key_note_title">Key 备注</string>
+    <string name="provider_key_note_hint">如：公司账号、备用</string>
+    <string name="container_use_tawcroot">使用 tawcroot 运行时（实验性）</string>
+    <string name="container_use_tawcroot_desc">基于 seccomp systrap 的高性能替代运行时，仅支持 Android 10+ 64 位；异常时请关闭以切回 PRoot（不会保留 proot 专属参数）</string>
     <string name="plugins_item_subtitle">v%1$s · %2$s</string>
     <string name="plugins_mcp_transport_http">HTTP</string>
     <string name="plugins_mcp_transport_stdio">stdio</string>

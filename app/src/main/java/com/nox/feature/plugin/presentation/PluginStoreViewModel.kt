@@ -66,7 +66,7 @@ data class PluginStoreError(
 )
 
 /** 安装阶段：先测速选线路，再下载。 */
-enum class PluginInstallStage { IDLE, PROBING, DOWNLOADING }
+enum class PluginInstallStage { IDLE, PROBING, DOWNLOADING, VERIFYING }
 
 data class PluginStoreUiState(
     /** 首次读取来源前就显示加载态，避免先闪一下空列表。 */
@@ -79,6 +79,8 @@ data class PluginStoreUiState(
     val error: PluginStoreError? = null,
     val installingPluginId: String? = null,
     val installStage: PluginInstallStage = PluginInstallStage.IDLE,
+    /** 下载进度 0f..1f；null 表示总大小未知，UI 退回不确定进度条。 */
+    val installProgress: Float? = null,
     val preview: PluginStorePreview? = null,
     /** 正在导出（下载）安装包的插件 id，用于按钮转圈。 */
     val exportingPluginId: String? = null,
@@ -232,8 +234,14 @@ class PluginStoreViewModel @Inject constructor(
                 val asset = client.resolveRelease(item.plugin)
                 // 先把候选线路测出来，界面上能看到「正在检测线路」这一段。
                 val candidates = client.rankCandidates(asset)
-                _state.update { it.copy(installStage = PluginInstallStage.DOWNLOADING) }
-                val packageFile = client.download(asset, candidates)
+                _state.update { it.copy(installStage = PluginInstallStage.DOWNLOADING, installProgress = null) }
+                val packageFile = client.download(asset, candidates) { read, total ->
+                    // total <= 0 表示分块响应没给长度，保持 null 让 UI 转圈。
+                    val ratio = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else null
+                    _state.update { it.copy(installProgress = ratio) }
+                }
+                // 下载完到校验之间新增一个阶段，否则进度条停在 100% 不动像卡死
+                _state.update { it.copy(installStage = PluginInstallStage.VERIFYING) }
                 val result = packageFile.file.inputStream().use { manager.preview(it) }
                 when (result) {
                     is PluginPreviewResult.Ready -> {

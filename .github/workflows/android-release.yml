@@ -322,10 +322,15 @@ jobs:
           # 中文要点由 Release 正文承载（见 release job）。
           echo "summary: ${SUMMARY:-<无>}"
 
+          # 资产名带 -vc<versionCode>：GitHub 的 REST 接口未登录时按 IP 限 60 次/小时，
+          # 配额耗尽后应用只能靠 releases.atom 这种网页通道兜底，而 atom 会把正文里的
+          # <!-- aigo-versionCode:N --> 注释剥掉。文件名不受任何限流影响，
+          # 把版本码直接写进去，兜底通道也能识别「同版本号重发的修复版」。
+          VC=$(git rev-list --count HEAD)
           if [[ -n "$SUMMARY" ]]; then
-            out="dist/AiGo-${{ matrix.abi }}-${VERSION_NAME}-${SUMMARY}-${BUILD_DATE}.apk"
+            out="dist/AiGo-${{ matrix.abi }}-${VERSION_NAME}-vc${VC}-${SUMMARY}-${BUILD_DATE}.apk"
           else
-            out="dist/AiGo-${{ matrix.abi }}-${VERSION_NAME}-${BUILD_DATE}.apk"
+            out="dist/AiGo-${{ matrix.abi }}-${VERSION_NAME}-vc${VC}-${BUILD_DATE}.apk"
           fi
           cp "$SRC" "$out"
           echo "packaged $out"

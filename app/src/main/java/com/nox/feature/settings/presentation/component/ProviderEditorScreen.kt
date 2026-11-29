@@ -131,6 +131,7 @@ import com.nox.feature.settings.data.remote.ModelTestResult
 import com.nox.feature.settings.domain.model.AIProviderConfig
 import com.nox.feature.settings.domain.model.KeyRotationStrategy
 import com.nox.feature.settings.domain.model.ModelMetadata
+import com.nox.feature.settings.domain.model.MAX_KEY_NOTE_LENGTH
 import com.nox.feature.settings.domain.model.MAX_KEY_WEIGHT
 import com.nox.feature.settings.domain.model.ProviderKey
 import com.nox.feature.settings.domain.model.ProviderType
@@ -146,6 +147,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.nox.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check
@@ -2274,6 +2276,7 @@ private fun ProviderKeysPage(
                                     expanded = rowId in expandedIds,
                                     onValueChange = { keys[index] = keys[index].copy(value = it) },
                                     onWeightChange = { keys[index] = keys[index].copy(weight = it) },
+                                    onNoteChange = { keys[index] = keys[index].copy(note = it) },
                                     dragModifier = Modifier.longPressDraggableHandle(
                                         onDragStarted = {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
@@ -2360,9 +2363,11 @@ private fun ProviderKeyCard(
     expanded: Boolean,
     onValueChange: (String) -> Unit,
     onWeightChange: (Int) -> Unit,
+    onNoteChange: (String) -> Unit,
     dragModifier: Modifier
 ) {
     var valueVisible by remember { mutableStateOf(false) }
+    var noteEditing by remember { mutableStateOf(false) }
     val sortDescription = stringResource(R.string.provider_sort_long_press)
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -2380,19 +2385,65 @@ private fun ProviderKeyCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.width(Spacing.sm))
-            Text(
-                text = key.value.maskedKeyPreview(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            // 备注胶囊：点开改名。用点击而不是长按——长按已被拖动排序占用，
+            // 两者叠加会同时触发（实测长按时会既开输入框又拖动这一行）。
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { noteEditing = true }
+                    .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = key.note.ifBlank { key.value.maskedKeyPreview() },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (key.note.isBlank()) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = FeatherIcons.Edit2,
+                    contentDescription = stringResource(R.string.provider_key_note_edit),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
             ExpandableChevronIcon(
                 expanded = expanded,
                 contentDescription = null,
                 tint = MaterialTheme.semanticColors.subtleText,
                 size = 18.dp
+            )
+        }
+
+        if (noteEditing) {
+            AlertDialog(
+                onDismissRequest = { noteEditing = false },
+                title = { Text(stringResource(R.string.provider_key_note_title)) },
+                text = {
+                    OutlinedTextField(
+                        value = key.note,
+                        onValueChange = { onNoteChange(it.take(MAX_KEY_NOTE_LENGTH)) },
+                        singleLine = true,
+                        placeholder = { Text(stringResource(R.string.provider_key_note_hint)) },
+                        supportingText = {
+                            Text("${key.note.length}/$MAX_KEY_NOTE_LENGTH")
+                        }
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { noteEditing = false }) {
+                        Text(stringResource(R.string.about_ok))
+                    }
+                }
             )
         }
 

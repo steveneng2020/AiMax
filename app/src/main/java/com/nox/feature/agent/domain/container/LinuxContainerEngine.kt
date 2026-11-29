@@ -1,5 +1,6 @@
 package com.nox.feature.agent.domain.container
 
+import android.os.Build
 import com.nox.core.util.BoundedLineReader
 import com.nox.core.util.FileLogger
 import com.nox.core.util.LINE_TRUNCATED_NOTE
@@ -54,7 +55,15 @@ import javax.inject.Singleton
  */
 data class ProotInvocation(
     val argv: List<String>,
-    val env: Map<String, String>
+    val env: Map<String, String>,
+    /**
+     * 宿主侧初始工作目录（给 TerminalSession 的 cwd 槽位）。
+     *
+     * 必须是宿主机上真实存在的路径：容器内的 /root/workspace 对应宿主的某个目录，
+     * 拿它当 cwd 容器内看不到。PRoot 靠 -w 自己切走所以不暴露问题，
+     * tawcroot 没有 -w，cwd 无效时 shell 会直接报 getcwd() failed。
+     */
+    val hostWorkingDir: String = "/"
 ) {
     val executable: String get() = argv.first()
 
@@ -705,9 +714,39 @@ class LinuxContainerEngine @Inject constructor(
         profile: ContainerProfile,
         workingDir: String? = null
     ): ProotInvocation {
+        val useTawc = tawcrootActive(profile)
+        val dir = workingDir?.takeIf { it.isNotBlank() }
+        if (useTawc) {
+            // tawcroot 没有 -w，改用 cd 补上工作目录语义。
+            //
+            // 注意不能写 `exec "$2" "${@:3}"`——`${@:n}` 是 bash 扩展，
+            // 而 Ubuntu 的 /bin/sh 是 dash，会直接报 Bad substitution。
+            // 这里照搬 PRoot 分支的 `exec "$0" "$@"`，是 POSIX 的，dash/bash 都吃。
+            val argv = buildBaseTawcrootArgv(projectPath, profile)
+            argv.add("/bin/sh")
+            argv.add("-c")
+            val d = "\u0024"
+            if (dir != null) {
+                // shift 掉 $1（目录）后，$@ 才是 program + args，所以 exec 用 "@" 而不是 "0" "@"
+                argv.add("cd \"" + d + "1\" 2>/dev/null; shift; exec \"" + d + "@\"")
+                argv.add("sh")     // $0 占位，会被 shift 跳过
+                argv.add(dir)      // $1：容器内工作目录
+                argv.add(program)
+                argv.addAll(programArgs)
+            } else {
+                argv.add("exec \"" + d + "0\" \"" + d + "@\"")
+                argv.add(program)
+                argv.addAll(programArgs)
+            }
+            return ProotInvocation(
+                argv,
+                buildContainerEnv(profile) + profile.env + extraEnv,
+                hostWorkingDir = hostCwdFor(useTawcroot = true, profile)
+            )
+        }
         val argv = buildBaseProotArgv(projectPath, profile)
         // proot 的 -w 在 argv 末尾添加才生效；目录不存在时 proot 会直接失败，故只在非空时加。
-        workingDir?.takeIf { it.isNotBlank() }?.let {
+        dir?.let {
             argv.add("-w")
             argv.add(it)
         }
@@ -716,20 +755,116 @@ class LinuxContainerEngine @Inject constructor(
         argv.add("exec \"\$0\" \"\$@\"")
         argv.add(program)
         argv.addAll(programArgs)
-        return ProotInvocation(argv, buildContainerEnv(profile) + profile.env + extraEnv)
+        return ProotInvocation(
+            argv,
+            buildContainerEnv(profile) + profile.env + extraEnv,
+            hostWorkingDir = hostCwdFor(useTawcroot = false, profile)
+        )
     }
+
+    /**
+     * 给 TerminalSession / ProcessBuilder 的初始宿主 cwd。
+     *
+     * PRoot 靠 -w 自己切进容器，cwd 只是起点，沿用 filesDir 保持旧行为。
+     *
+     * tawcroot 没有 -w，且它的 getcwd 会把宿主 cwd 反向翻译成容器内路径，
+     * 翻译时只认两个范围：rootfs 目录之下，或某个 -b 绑定的源目录之下。
+     * 落在范围外就返回 ENOENT，shell 一启动就报 "sh: 0: getcwd() failed"。
+     * 因此必须把宿主 cwd 指到 rootfs 目录本身——它正好翻译成容器内路径 `/`。
+     */
+    private fun hostCwdFor(useTawcroot: Boolean, profile: ContainerProfile): String =
+        if (useTawcroot) containerInstaller.rootfsDirFor(profile).absolutePath
+        else context.filesDir.absolutePath
+
+    /** 当前 profile 是否真的会走 tawcroot（开关开 + 二进制在 + 平台支持）。 */
+    private fun tawcrootActive(profile: ContainerProfile): Boolean =
+        profile.useTawcroot && containerInstaller.hasTawcroot() && tawcrootSupported()
+
+    /**
+     * tawcroot 的平台门槛：Android 10+ 且 64 位进程。
+     *
+     * 它靠 seccomp 过滤器替换 ptrace 方案，低版本内核缺对应接口；
+     * 32 位进程无法加载 aarch64 的静态二进制。任一不满足就静默回退 PRoot。
+     */
+    private fun tawcrootSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            Build.SUPPORTED_64_BIT_ABIS.isNotEmpty() &&
+            android.os.Process.is64Bit()
 
     /**
      * 构造进入容器执行 [command] 的完整 PRoot 调用（argv + env）。
      * 暴露给终端会话：Termux TerminalSession 需要把可执行文件与参数分开传入。
      */
     fun buildProotInvocation(command: String, projectPath: String?): ProotInvocation {
+        val useTawc = tawcrootActive(currentProfile)
+        if (useTawc && projectPath != null) {
+            // PRoot 靠 -w /root/workspace 定位 cwd，tawcroot 没有该参数、cwd 会落到容器根 /，
+            // 普通命令（AI 的 execute_command、git、相对路径读写）就会在错的目录执行，
+            // 而且不报错，属静默错位。这里用 cd 补上同样的语义。
+            val argv = buildBaseTawcrootArgv(projectPath, currentProfile)
+            argv.add(defaultShell())
+            argv.add("-c")
+            argv.add("cd /root/workspace 2>/dev/null; $command")
+            return ProotInvocation(
+                argv,
+                buildContainerEnv(currentProfile) + currentProfile.env,
+                hostWorkingDir = hostCwdFor(useTawcroot = true, profile = currentProfile)
+            )
+        }
         val argv = buildBaseProotArgv(projectPath, currentProfile)
         // 用 [defaultShell]：bash 装好后 AI 命令与终端会话都走 bash；装机期间/失败回退 /bin/sh。
         argv.add(defaultShell())
         argv.add("-c")
         argv.add(command)
-        return ProotInvocation(argv, buildContainerEnv(currentProfile) + currentProfile.env)
+        return ProotInvocation(
+            argv,
+            buildContainerEnv(currentProfile) + currentProfile.env,
+            hostWorkingDir = hostCwdFor(useTawcroot = false, profile = currentProfile)
+        )
+    }
+
+    /**
+     * 构造 tawcroot 的公共前缀 argv。
+     *
+     * 与 PRoot 的参数差异（每一处都必须处理，否则 tawcroot 直接 exit 或行为错位）：
+     *  - 没有 `-0`：tawcroot 内置 fake-root，传了会被当 unknown option
+     *  - 没有 `-w`：用 cd 代替（见 buildStdioInvocation / buildProotInvocation）
+     *  - `-b` 必须 `src:dst`：缺冒号直接 exit 84，用户旧配置里的单路径绑定要补成 src:src
+     *  - `extraArgs` 是 PRoot 专属（--link2symlink 等），必须丢弃
+     */
+    private fun buildBaseTawcrootArgv(projectPath: String?, profile: ContainerProfile): MutableList<String> {
+        val rootfs = containerInstaller.rootfsDirFor(profile).absolutePath
+        val tawcBin = containerInstaller.tawcrootBin.absolutePath
+        if (!containerInstaller.tawcrootBin.exists()) {
+            FileLogger.e(TAG, "tawcroot 不在 nativeLibraryDir：$tawcBin（检查 jniLibs 是否含 libtawcroot.so）")
+        }
+        val argv = mutableListOf(
+            tawcBin,
+            "-r", rootfs,
+            "-b", "/dev:/dev",
+            "-b", "/proc:/proc",
+            "-b", "/sys:/sys",
+            "-b", "/system:/system"
+        )
+
+        if (projectPath != null) {
+            argv.add("-b")
+            argv.add("$projectPath:/root/workspace")
+        }
+
+        val noxDir = containerInstaller.noxDir.apply { mkdirs() }
+        argv.add("-b")
+        argv.add("${noxDir.absolutePath}:/root/.nox")
+
+        // extraBindings 允许单路径写法（`-b /foo` 在 PRoot 里合法），tawcroot 要求冒号，补成 src:src
+        for (b in profile.extraBindings) {
+            argv.add("-b")
+            argv.add(if (b.contains(':')) b else "$b:$b")
+        }
+        // profile.extraArgs 故意不传：那是 PRoot 专属参数（--link2symlink 等），
+        // tawcroot 不认识会当 unknown option 退出。
+
+        return argv
     }
 
     /**

@@ -166,9 +166,13 @@ class PluginManager internal constructor(
             cleanup { deleteTree(stagingDir) }
             val registry = loadRecords()
             val recovered = !registry.failed && recoverInterruptedInstall(registry.records)
-            publish(registry.records.map { loadInstalled(it) })
+            val installed = registry.records.map { loadInstalled(it) }
+            publish(installed)
             // registry 或事务恢复失败时保留目录，避免把待恢复的备份当成孤儿。
-            if (recovered) sweepOrphans(registry.records.map { it.id }.toSet())
+            if (recovered) {
+                sweepOrphans(registry.records.map { it.id }.toSet())
+                dropMissingRecords(installed, registry.failed)
+            }
             loaded = true
             _isLoaded.value = true
         }
@@ -180,8 +184,12 @@ class PluginManager internal constructor(
             ensureLoaded()
             val loaded = loadRecords()
             val recovered = !loaded.failed && recoverInterruptedInstall(loaded.records)
-            publish(loaded.records.map { loadInstalled(it) })
-            if (recovered) sweepOrphans(loaded.records.map { it.id }.toSet())
+            val installed = loaded.records.map { loadInstalled(it) }
+            publish(installed)
+            if (recovered) {
+                sweepOrphans(loaded.records.map { it.id }.toSet())
+                dropMissingRecords(installed, loaded.failed)
+            }
         }
     }
 
@@ -227,7 +235,12 @@ class PluginManager internal constructor(
     /** 全部插件声明的工作区工具，供全部工具库展示添加。 */
     fun allWorkspaceTools(): List<PluginWorkspaceTool> {
         ensureLoaded()
-        return _plugins.value.flatMap { it.content.workspaceTools }
+        // 必须与 activeWorkspaceTools 同样只取启用中的插件：
+        // 禁用/异常插件的工具列在这里，用户加进项目也跑不起来，
+        // 卸载后如果还有残留记录更会变成永远的幽灵条目。
+        return _plugins.value
+            .filter { it.isActive }
+            .flatMap { it.content.workspaceTools }
     }
 
     /** 插件专属数据目录，对应桥里的 `data://` 根。 */
@@ -685,6 +698,28 @@ class PluginManager internal constructor(
     }
 
     /** 没有安装记录的目录不具备任何授权，直接清掉（多半是安装中途崩溃留下的）。 */
+    /**
+     * 清掉「有安装记录、但安装目录已不存在」的幽灵条目。
+     *
+     * 2026-11-29 上游同步：正常情况下卸载会同时删记录与目录，
+     * 但写盘失败或事务回滚时可能只留下记录，表现为插件已不在列表却仍贡献工具。
+     * 只处理状态明确为 MISSING 的条目：其他异常状态（损坏、清单不匹配）
+     * 的目录还在，不该当成卸载残留。
+     */
+    private fun dropMissingRecords(installed: List<InstalledPlugin>, registryFailed: Boolean) {
+        if (registryFailed) return
+        val ghosts = installed.filter { it.status == PluginStatus.MISSING }
+        if (ghosts.isEmpty()) return
+        val remaining = installed.filterNot { it.status == PluginStatus.MISSING }
+        val saved = runCatching { store.save(remaining.map { it.record }) }.isSuccess
+        if (!saved) {
+            FileLogger.w(TAG, "清理幽灵插件记录失败", null)
+            return
+        }
+        FileLogger.i(TAG, "已清理 ${ghosts.size} 个已卸载的插件记录: ${ghosts.joinToString { it.id }}")
+        publish(remaining)
+    }
+
     private fun sweepOrphans(knownIds: Set<String>) {
         cleanup {
             if (Files.isSymbolicLink(installedDir.toPath())) {

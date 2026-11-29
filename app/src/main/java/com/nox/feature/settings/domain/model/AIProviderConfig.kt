@@ -100,16 +100,22 @@ data class AIProviderConfig(
  * [weight] 参与轮询调度：越大被分到的新会话越多；≤ 0 表示该 Key 暂不参与调度（保留但不选用）。
  * [baseUrl] 为该 Key 专用的 Base URL：填了就用它发请求（适配「不同 Key 走不同中转 / 反代」的场景），
  * 留空则沿用提供商自身的 [AIProviderConfig.baseUrl]。
+ * [note] 用户备注（如「公司账号」「备用」）：多 Key 列表里光看掩码后的 Key 分不清谁是谁。
+ * 上限 [MAX_KEY_NOTE_LENGTH] 字，仅用于展示，不参与任何调度。
  */
 data class ProviderKey(
     val value: String,
     val weight: Int = DEFAULT_KEY_WEIGHT,
-    val baseUrl: String = ""
+    val baseUrl: String = "",
+    val note: String = ""
 )
 
 /** 调度权重默认值与上限。 */
 const val DEFAULT_KEY_WEIGHT: Int = 1
 const val MAX_KEY_WEIGHT: Int = 1_000_000
+
+/** Key 备注最大长度：与界面输入限制一致，存盘时也按这个截断。 */
+const val MAX_KEY_NOTE_LENGTH: Int = 24
 
 /** 绝不包含空白的字段（API Key / URL / 代理主机）：连中间空白一并去掉。 */
 private fun String.stripAllWhitespace(): String = filterNot { it.isWhitespace() }

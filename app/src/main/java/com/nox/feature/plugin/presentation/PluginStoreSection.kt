@@ -607,17 +607,25 @@ internal fun PluginStoreDetailSection(
                 )
                 Spacer(modifier = Modifier.width(Spacing.sm))
             }
-            Text(
-                when {
-                    installing -> stringResource(
-                        when (state.installStage) {
-                            com.nox.feature.plugin.presentation.PluginInstallStage.PROBING ->
-                                R.string.plugins_probing
-                            com.nox.feature.plugin.presentation.PluginInstallStage.DOWNLOADING ->
-                                R.string.plugins_downloading
-                            else -> R.string.plugins_installing
+            val label: String = if (installing) {
+                when (state.installStage) {
+                    com.nox.feature.plugin.presentation.PluginInstallStage.PROBING ->
+                        stringResource(R.string.plugins_probing)
+                    com.nox.feature.plugin.presentation.PluginInstallStage.DOWNLOADING -> {
+                        // 有百分比就显示「下载中 42%」，总大小未知时退回纯文字
+                        val progress = state.installProgress
+                        if (progress != null) {
+                            stringResource(R.string.plugins_downloading_percent, (progress * 100).toInt())
+                        } else {
+                            stringResource(R.string.plugins_downloading)
                         }
-                    )
+                    }
+                    com.nox.feature.plugin.presentation.PluginInstallStage.VERIFYING ->
+                        stringResource(R.string.plugins_verifying)
+                    else -> stringResource(R.string.plugins_installing)
+                }
+            } else {
+                when {
                     !latest.compatible -> latest.plugin.minAppVersion?.let { minimum ->
                         stringResource(R.string.plugins_store_requires_min_version, minimum)
                     } ?: stringResource(R.string.plugins_store_incompatible)
@@ -626,7 +634,8 @@ internal fun PluginStoreDetailSection(
                     latest.updateAvailable -> stringResource(R.string.plugins_store_update)
                     else -> stringResource(R.string.plugins_store_install)
                 }
-            )
+            }
+            Text(label)
         }
         // 版本要求只作提示：插件实际能否运行由安装时的清单校验决定，
         // 作者写了个偏保守的 min_app_version 不该直接把安装按钮禁掉。

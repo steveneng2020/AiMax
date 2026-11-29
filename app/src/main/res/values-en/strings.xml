@@ -618,6 +618,10 @@
     <string name="about_ok">OK</string>
     <string name="about_parse_version_failed">Cannot parse the latest version number</string>
     <string name="about_network_error">Network error</string>
+    <string name="about_rate_limited">GitHub API rate limit — retry in %1$d min</string>
+    <string name="about_rate_limited_detail">Unauthenticated requests are limited to 60 per hour per IP and the quota is used up. This does not mean you are on the latest version; try again later.</string>
+    <string name="about_http_error">Version query failed (HTTP %1$d)</string>
+    <string name="about_parse_error">Could not parse version info</string>
     <string name="about_auto_check_update">Auto check for updates</string>
     <string name="about_auto_check_update_desc">Check for new versions when the app opens</string>
     <string name="about_update_channel">Update Channel</string>

@@ -1900,6 +1900,8 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
                 is UpdateCheckResult.Error -> {
+                    // 自动检查失败保持静默（避免每次启动弹错），但错误会写进
+                    // ~/.nox/update-info.json 的 error 字段，手动点「检查更新」时才弹窗。
                     if (manual) UpdateCheckUiState.Error(result.message) else UpdateCheckUiState.Idle
                 }
             }
@@ -1909,9 +1911,6 @@ class SettingsViewModel @Inject constructor(
                 channel = updateCheckSettingsRepository.channel,
                 result = result
             )
-            if (!manual) {
-                updateCheckSettingsRepository.markCheckedToday()
-            }
         }
     }
 

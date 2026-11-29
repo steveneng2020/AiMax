@@ -629,6 +629,10 @@
     <string name="about_ok">确定</string>
     <string name="about_parse_version_failed">无法解析最新版本号</string>
     <string name="about_network_error">网络错误</string>
+    <string name="about_rate_limited">GitHub 接口限流，约 %1$d 分钟后恢复</string>
+    <string name="about_rate_limited_detail">未注册的匿名请求每小时只能查 60 次，当前已用完。这不代表已是最新版本，稍后重试即可。</string>
+    <string name="about_http_error">版本查询失败（HTTP %1$d）</string>
+    <string name="about_parse_error">版本信息解析失败</string>
     <string name="about_auto_check_update">自动检查更新</string>
     <string name="about_auto_check_update_desc">打开 App 时自动检测新版本</string>
     <string name="about_update_channel">更新通道</string>

@@ -3,7 +3,9 @@ package com.nox.feature.settings.data.remote
 import android.content.Context
 import android.os.Build
 import com.nox.R
+import com.nox.core.util.FileLogger
 import com.nox.feature.settings.data.repository.UpdateChannel
+import java.io.File
 import com.nox.feature.settings.presentation.component.compareVersions
 import com.nox.feature.settings.presentation.component.parseVersionTag
 import com.google.gson.JsonParser
@@ -92,7 +94,28 @@ class UpdateCheckService @Inject constructor(
     ): UpdateCheckResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                val releases = fetchReleases() ?: return@runCatching UpdateCheckResult.UpToDate
+                // 拉取结果要分三类：拿到数据 / 没拿到但能兜底 / 彻底失败。
+                // 以前这里写的是 `fetchReleases() ?: return@runCatching UpToDate`——
+                // 于是 GitHub 匿名配额耗尽（HTTP 403）被静默当成「已是最新」，
+                // 用户看到的是「一会儿能检测到新版本、一会儿检测不到」，像有延迟。
+                val outcome = fetchReleases()
+                val releases = when (outcome) {
+                    is ReleasesFetch.Ok -> outcome.releases
+                    else -> {
+                        // 失败时优先用上一份成功快照判定：限流/断网时宁可给出「基于 N 小时前的数据」，
+                        // 也不能把「没问到」说成「没有新版本」。
+                        val cached = readCachedReleases()
+                        if (cached.isNullOrEmpty()) {
+                            FileLogger.w(TAG, "检测更新失败且无本地快照，按失败返回: ${outcome.describe()}")
+                            return@runCatching outcome.toFailure()
+                        }
+                        FileLogger.w(
+                            TAG,
+                            "检测更新失败，改用本地快照（${cached.size} 个版本）: ${outcome.describe()}"
+                        )
+                        cached
+                    }
+                }
 
                 val updates = releases
                     .filter { if (channel == UpdateChannel.STABLE) !it.prerelease else true }
@@ -111,7 +134,10 @@ class UpdateCheckService @Inject constructor(
                         )
                     )
                 }
-            }.getOrElse { UpdateCheckResult.Error(it.message ?: context.getString(R.string.about_network_error)) }
+            }.getOrElse {
+                FileLogger.e(TAG, "检测更新异常: ${it.javaClass.simpleName}: ${it.message}")
+                UpdateCheckResult.Error(it.message ?: context.getString(R.string.about_network_error))
+            }
         }
 
     /**
@@ -170,10 +196,17 @@ class UpdateCheckService @Inject constructor(
     suspend fun fetchAllReleases(): List<VersionUpdate> = withContext(Dispatchers.IO) {
         val bundled = readBundledChangelog()
         val remote = runCatching {
-            fetchReleases()
-                ?.sortedWith { a, b -> compareVersions(b.version, a.version) }
-                ?.map { toVersionUpdate(it) }
-                .orEmpty()
+            // 同上：失败（限流/断网）时退到本地快照，别让关于页因为一次 403 变成空列表。
+            val remoteReleases = when (val outcome = fetchReleases()) {
+                is ReleasesFetch.Ok -> outcome.releases
+                else -> {
+                    FileLogger.w(TAG, "拉取更新日记失败: ${outcome.describe()}")
+                    readCachedReleases().orEmpty()
+                }
+            }
+            remoteReleases
+                .sortedWith { a, b -> compareVersions(b.version, a.version) }
+                .map { toVersionUpdate(it) }
         }.getOrDefault(emptyList())
         // 合并两侧：远端负责「装了旧包也能看到新版本」，内置负责「本地包比远端新」
         // （debug/预发布阶段常见：包里已有 v1.0.3 的说明，但 v1.0.3 还没发 Release）。
@@ -224,34 +257,117 @@ class UpdateCheckService @Inject constructor(
         }
     }.getOrDefault(emptyList())
 
-    /** 拉取 GitHub Releases 并解析；网络或格式错误返回 null，由调用方决定降级方式。 */
-    private fun fetchReleases(): List<ReleaseInfo>? = runCatching {
+    /**
+     * 拉取 GitHub Releases 并解析。
+     *
+     * 返回的是三分结果而不是「列表或 null」：调用方必须能区分「确实没有新版本」与
+     * 「这次没问到」。GitHub 匿名接口限额 60 次/小时，超限返回 HTTP 403，
+     * 旧实现把 403 和「无更新」混成一个结果，导致界面表现为「有时能检测到、有时不能」。
+     */
+    private fun fetchReleases(): ReleasesFetch = runCatching {
         val req = okhttp3.Request.Builder()
             .url("$GITHUB_RELEASES_API?per_page=100")
             .header("Accept", "application/vnd.github+json")
             .build()
         SHARED_CLIENT.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
-            val body = resp.body?.string().orEmpty()
-            val array = runCatching { JsonParser.parseString(body).asJsonArray }.getOrNull()
-                ?: return@use null
-            array.mapNotNull { el ->
-                val obj = runCatching { el.asJsonObject }.getOrNull() ?: return@mapNotNull null
-                val tag = obj.get("tag_name")?.asString ?: return@mapNotNull null
-                val version = parseVersionTag(tag) ?: return@mapNotNull null
-                val body = obj.get("body")?.asString.orEmpty()
-                ReleaseInfo(
-                    version = version,
-                    rawTag = tag,
-                    notes = body,
-                    prerelease = obj.get("prerelease")?.asBoolean ?: false,
-                    publishedAt = obj.get("published_at")?.asString.orEmpty(),
-                    assets = parseAssets(obj),
-                    versionCode = parseVersionCodeMarker(body)
+            if (!resp.isSuccessful) {
+                val remaining = resp.header("x-ratelimit-remaining")?.toIntOrNull()
+                val resetAt = resp.header("x-ratelimit-reset")?.toLongOrNull()
+                // 403 在 GitHub 上是「超配额」或「触发滥用检测」，两者都只能等；
+                // 429 是标准限流码。其余 4xx/5xx 按普通 HTTP 错误报，不谎称已是最新。
+                val limited = isRateLimitedStatus(resp.code)
+                FileLogger.w(
+                    TAG,
+                    "拉取 Release 失败: HTTP ${resp.code}, remaining=$remaining, reset=$resetAt"
                 )
+                ReleasesFetch.HttpError(
+                    statusCode = resp.code,
+                    rateLimitResetAt = resetAt.takeIf { limited }
+                )
+            } else {
+                val body = resp.body?.string().orEmpty()
+                val parsed = parseReleasesBody(body)
+                if (parsed == null) {
+                    FileLogger.w(TAG, "拉取 Release 成功但解析失败，正文长度 ${body.length}")
+                    ReleasesFetch.ParseError
+                } else {
+                    // 只缓存成功且可解析的正文，避免把错误页存成快照
+                    writeCachedReleasesBody(body)
+                    ReleasesFetch.Ok(parsed)
+                }
             }
         }
+    }.getOrElse {
+        FileLogger.w(TAG, "拉取 Release 异常: ${it.javaClass.simpleName}: ${it.message}")
+        ReleasesFetch.NetworkError(it.message)
+    }
+
+    /** 把 Releases API 的 JSON 数组解析成 [ReleaseInfo]；结构不符返回 null。 */
+    private fun parseReleasesBody(body: String): List<ReleaseInfo>? {
+        if (body.isBlank()) return null
+        val array = runCatching { JsonParser.parseString(body).asJsonArray }.getOrNull() ?: return null
+        return array.mapNotNull { el ->
+            val obj = runCatching { el.asJsonObject }.getOrNull() ?: return@mapNotNull null
+            val tag = obj.get("tag_name")?.asString ?: return@mapNotNull null
+            val version = parseVersionTag(tag) ?: return@mapNotNull null
+            val notes = obj.get("body")?.asString.orEmpty()
+            ReleaseInfo(
+                version = version,
+                rawTag = tag,
+                notes = notes,
+                prerelease = obj.get("prerelease")?.asBoolean ?: false,
+                publishedAt = obj.get("published_at")?.asString.orEmpty(),
+                assets = parseAssets(obj),
+                versionCode = parseVersionCodeMarker(notes)
+            )
+        }
+    }
+
+    /** 保存一份成功拉取的原始正文，供限流/断网时兜底（放 filesDir，不放 cacheDir 免得被系统清掉）。 */
+    private fun writeCachedReleasesBody(body: String) {
+        runCatching {
+            val dir = File(context.filesDir, NOX_DIR).apply { mkdirs() }
+            File(dir, RELEASES_CACHE_FILE).writeText(body)
+        }
+    }
+
+    /** 读上一份成功快照；文件缺失或超过 [RELEASES_CACHE_MAX_AGE_MS] 视为无快照（过旧的数据会误报版本）。 */
+    private fun readCachedReleases(): List<ReleaseInfo>? = runCatching {
+        val file = File(File(context.filesDir, NOX_DIR), RELEASES_CACHE_FILE)
+        if (!file.isFile) return null
+        if (System.currentTimeMillis() - file.lastModified() > RELEASES_CACHE_MAX_AGE_MS) return null
+        if (file.length() <= 0L || file.length() > RELEASES_CACHE_MAX_BYTES) return null
+        parseReleasesBody(file.readText())
     }.getOrNull()
+
+    /** 拉取失败 → 用户可读的错误（限流带上「还需等几分钟」，别让人以为是自己网络坏了）。 */
+    private fun ReleasesFetch.toFailure(): UpdateCheckResult.Error = when (this) {
+        is ReleasesFetch.HttpError -> {
+            val message = if (rateLimitResetAt != null) {
+                val waitMinutes = rateLimitWaitMinutes(rateLimitResetAt, System.currentTimeMillis())
+                // 两句拼成一个 message：弹窗就一个正文区，分开要额外管道一个字段不划算。
+                // 第二句必须保留——用户看到的「一会儿能检测到一会儿不能」就是它造成的。
+                context.getString(R.string.about_rate_limited, waitMinutes) + "\n\n" +
+                    context.getString(R.string.about_rate_limited_detail)
+            } else {
+                context.getString(R.string.about_http_error, statusCode)
+            }
+            UpdateCheckResult.Error(message)
+        }
+        is ReleasesFetch.NetworkError -> UpdateCheckResult.Error(
+            message ?: context.getString(R.string.about_network_error)
+        )
+        ReleasesFetch.ParseError -> UpdateCheckResult.Error(context.getString(R.string.about_parse_error))
+        is ReleasesFetch.Ok -> UpdateCheckResult.Error(context.getString(R.string.about_network_error))
+    }
+
+    /** 失败原因的一行描述，只进日志。 */
+    private fun ReleasesFetch.describe(): String = when (this) {
+        is ReleasesFetch.Ok -> "OK(${releases.size})"
+        is ReleasesFetch.HttpError -> "HTTP $statusCode" + (rateLimitResetAt?.let { ", resetAt=$it" } ?: "")
+        is ReleasesFetch.NetworkError -> "network: $message"
+        ReleasesFetch.ParseError -> "parse-error"
+    }
 
     /**
      * 从 Release 正文的 HTML 注释里读 versionCode。
@@ -362,6 +478,24 @@ class UpdateCheckService @Inject constructor(
         }
         .joinToString("\n")
 
+    /** Releases 拉取结果：把「没有新版本」和「没拿到数据」彻底分开。 */
+    private sealed interface ReleasesFetch {
+        /** 成功拿到并解析出发布列表（列表为空也是成功，说明仓库真的没有 Release）。 */
+        data class Ok(val releases: List<ReleaseInfo>) : ReleasesFetch
+
+        /**
+         * 非 2xx 响应。[rateLimitResetAt] 非空表示配额耗尽（GitHub 的 403/429），
+         * 值为配额重置时刻的 epoch 秒，用来告诉用户还要等多久。
+         */
+        data class HttpError(val statusCode: Int, val rateLimitResetAt: Long?) : ReleasesFetch
+
+        /** 网络层失败：DNS、超时、代理不通、TLS 失败等。 */
+        data class NetworkError(val message: String?) : ReleasesFetch
+
+        /** 响应体不是预期的 JSON 数组结构。 */
+        data object ParseError : ReleasesFetch
+    }
+
     private data class ReleaseInfo(
         val version: String,
         val rawTag: String,
@@ -400,6 +534,18 @@ class UpdateCheckService @Inject constructor(
         const val GITHUB_RELEASES_API = "https://api.github.com/repos/steveneng2020/AiGo/releases"
         const val SHA256_PREFIX = "sha256:"
 
+        const val TAG = "UpdateCheck"
+
+        /** 与 `~/.nox` 同目录，AI 读更新信息时能一并看到快照。 */
+        const val NOX_DIR = "nox"
+        const val RELEASES_CACHE_FILE = "releases-snapshot.json"
+
+        /** 快照最多用 7 天：再旧就可能与本机版本对不上，宁可报错也不误报。 */
+        const val RELEASES_CACHE_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** 快照上限 4MB，防止异常响应把文件写爆。 */
+        const val RELEASES_CACHE_MAX_BYTES = 4L * 1024 * 1024
+
         /** Release 正文里的 versionCode 标记，由 CI 写入：`<!-- aigo-versionCode:194 -->`。 */
         val VERSION_CODE_MARKER = Regex("""<!--\s*aigo-versionCode:\s*(\d+)\s*-->""")
 
@@ -409,6 +555,26 @@ class UpdateCheckService @Inject constructor(
                 .build()
         }
     }
+}
+
+/**
+ * 限流判定：GitHub 超配额返 403，标准限流码是 429。
+ *
+ * 单独抽出来是因为它决定了「到底要不要告诉用户去等」——403 当普通错误处理
+ * 会把「等一会就好」变成「检查失败」，用户会反复重试白白耗更多配额。
+ */
+internal fun isRateLimitedStatus(statusCode: Int): Boolean = statusCode == 403 || statusCode == 429
+
+/**
+ * 限流重置还要等多少分钟（向上取整，最少 1 分钟）。
+ *
+ * resetAt 是 epoch 秒；当前时间已过重置点（或系统时间偏差导致算出负数）时返回 1，
+ * 不返回 0——已过期却还报限流说明这次响应拿的就是旧配额，等一下重试即可。
+ */
+internal fun rateLimitWaitMinutes(resetAtEpochSeconds: Long, nowEpochMillis: Long): Int {
+    val waitSeconds = resetAtEpochSeconds - nowEpochMillis / 1000
+    if (waitSeconds <= 0) return 1
+    return ((waitSeconds + 59) / 60).toInt()
 }
 
 /**

@@ -148,6 +148,36 @@ def symbols_exist_in_base(symbols, base):
     return found
 
 
+def synced_items_missing_source(body: str) -> list[str]:
+    """「上游同步」段里每条都必须在括号中注明来源提交号。
+
+    为什么单列一条检查
+    ------------------
+    2026-11-30 用户翻 v1.0.7 的 Release 页发现：11 条上游条目里有 5 条
+    （插件安装进度、会话折叠、多 Key 备注、插件名英文、工具残留清理、
+    项目工具对账）没写提交号。读者无法判断这些是谁做的、能不能去上游查。
+
+    上游条目的价值就在「可追溯」：写清 hash，用户与未来的自己都能
+    `git show <hash>` 对回去。漏了 hash 等于把别人的功劳讲成自己的。
+
+    判据：段内每个 `- **…**` 行的粗体标题里必须出现 7~40 位十六进制串。
+    """
+    if "### 上游同步" not in body:
+        return []
+    seg = body.split("### 上游同步", 1)[1]
+    # 到下一个二级标题为止
+    seg = seg.split("\n## ", 1)[0]
+    missing = []
+    for line in seg.splitlines():
+        m = re.match(r"^- \*\*(.+?)\*\*", line)
+        if not m:
+            continue
+        title = m.group(1)
+        if not re.search(r"（[0-9a-f]{7,40}", title):
+            missing.append(title)
+    return missing
+
+
 def main() -> int:
     quiet = "--quiet" in sys.argv
     base = None
@@ -164,6 +194,18 @@ def main() -> int:
         if not quiet:
             print(f"[PASS] {version} 没有需要核对的新增/改进条目")
         return 0
+
+    synced_missing = synced_items_missing_source(body)
+    if synced_missing:
+        print(f"[FAIL] {version} 的「上游同步」有 {len(synced_missing)} 条没注明来源提交号：")
+        for title in synced_missing:
+            print(f"       {title}")
+        print()
+        print("  上游同步条目必须写到「谁的代码」：在标题括号里补 7 位提交号，")
+        print("  如 `- **修复 · 插件名显示英文（7bd2acc）**：…`。")
+        print("  漏了它，读者无法判断这是上游带来的还是本项目写的，")
+        print("  也没法 `git show <hash>` 对回去。")
+        return 1
 
     files = changed_files(base)
     src_touched = [f for f in files if re.match(r"^app/src/", f)]

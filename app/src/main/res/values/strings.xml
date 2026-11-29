@@ -621,6 +621,8 @@
     <string name="about_up_to_date">已经是最新版本</string>
     <string name="about_up_to_date_detail">当前版本 v%1$s，已是 GitHub 上最新的 Release。</string>
     <string name="about_new_version_found">发现新版本</string>
+    <string name="about_new_version_same">v%1$s 有修复更新</string>
+    <string name="about_new_version_same_detail">版本号未变，本次是修复补充。建议更新以取得这些修补：</string>
     <string name="about_download">前往下载</string>
     <string name="about_later">稍后</string>
     <string name="about_check_failed">检查失败</string>

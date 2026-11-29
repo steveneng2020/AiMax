@@ -56,8 +56,29 @@ internal fun UpdateCheckDialog(
         )
         is UpdateCheckUiState.NewVersion -> AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.about_new_version_found)) },
-            text = { ChangelogText(state.changelog) },
+            title = {
+                // 同版本号修复版用单独标题：否则用户看到「新版本 v1.0.7」
+                // 而自己当前就是 1.0.7，会以为装错了或弹窗出错。
+                Text(
+                    if (state.sameVersionPatch) {
+                        stringResource(R.string.about_new_version_same, state.latestTag.removePrefix("v"))
+                    } else {
+                        stringResource(R.string.about_new_version_found)
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (state.sameVersionPatch) {
+                        Text(
+                            text = stringResource(R.string.about_new_version_same_detail),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ChangelogText(state.changelog)
+                }
+            },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     TextButton(onClick = { onOpenRelease(state.latestTag) }) {

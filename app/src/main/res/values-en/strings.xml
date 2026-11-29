@@ -610,6 +610,8 @@
     <string name="about_up_to_date">Already up to date</string>
     <string name="about_up_to_date_detail">Current version v%1$s, already the latest Release on GitHub.</string>
     <string name="about_new_version_found">New version available</string>
+    <string name="about_new_version_same">Fix update for v%1$s</string>
+    <string name="about_new_version_same_detail">Version number unchanged — this is a fix release. Updating is recommended:</string>
     <string name="about_download">Download</string>
     <string name="about_later">Later</string>
     <string name="about_check_failed">Check failed</string>

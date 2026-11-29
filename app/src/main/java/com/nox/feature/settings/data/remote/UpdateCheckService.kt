@@ -79,15 +79,19 @@ sealed interface UpdateCheckResult {
 class UpdateCheckService @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
-    suspend fun checkForUpdate(currentVersion: String, channel: UpdateChannel): UpdateCheckResult =
+    suspend fun checkForUpdate(
+        currentVersion: String,
+        currentVersionCode: Long?,
+        channel: UpdateChannel
+    ): UpdateCheckResult =
         withContext(Dispatchers.IO) {
             runCatching {
                 val releases = fetchReleases() ?: return@runCatching UpdateCheckResult.UpToDate
 
                 val updates = releases
                     .filter { if (channel == UpdateChannel.STABLE) !it.prerelease else true }
-                    .filter { compareVersions(it.version, currentVersion) > 0 }
-                    .sortedWith { a, b -> compareVersions(b.version, a.version) }
+                    .filter { isNewer(it, currentVersion, currentVersionCode) }
+                    .sortedWith { a, b -> compareReleases(b, a) }
 
                 if (updates.isEmpty()) {
                     UpdateCheckResult.UpToDate
@@ -103,6 +107,35 @@ class UpdateCheckService @Inject constructor(
                 }
             }.getOrElse { UpdateCheckResult.Error(it.message ?: context.getString(R.string.about_network_error)) }
         }
+
+    /**
+     * 这个 Release 是否比本机版本新。
+     *
+     * 两层判据：
+     *  1. versionName 更大 → 是新版（常规升级）
+     *  2. versionName 相等，但 Release 的 versionCode 比本机大 → 也是新版
+     *
+     * 第 2 条是 2026-11-29 补的。之前只比 versionName，同版本号重发时
+     * （1.0.7 → 1.0.7，只改内容不升版本号）两边字符串相等，判定为已是最新，
+     * 已经装了旧包的用户永远收不到通知——而真实区别在 versionCode。
+     *
+     * 旧 Release 正文里没有 versionCode 标记，解析为 null，退化为只比 versionName，
+     * 与改动前行为一致，不会因为升级 App 而对旧版本产生误报。
+     */
+    private fun isNewer(release: ReleaseInfo, currentVersion: String, currentVersionCode: Long?): Boolean {
+        val byName = compareVersions(release.version, currentVersion)
+        if (byName != 0) return byName > 0
+        val remoteCode = release.versionCode ?: return false
+        val localCode = currentVersionCode ?: return false
+        return remoteCode.toLong() > localCode
+    }
+
+    /** 排序用：先比版本号，相等时比 versionCode（缺省当 0）。 */
+    private fun compareReleases(a: ReleaseInfo, b: ReleaseInfo): Int {
+        val byName = compareVersions(a.version.removePrefix("v"), b.version.removePrefix("v"))
+        if (byName != 0) return byName
+        return (a.versionCode ?: 0).compareTo(b.versionCode ?: 0)
+    }
 
     /**
      * 拉取全部历史版本（不按当前版本过滤），供「更新内容」卡片与「更多更新日记」使用。
@@ -200,17 +233,31 @@ class UpdateCheckService @Inject constructor(
                 val obj = runCatching { el.asJsonObject }.getOrNull() ?: return@mapNotNull null
                 val tag = obj.get("tag_name")?.asString ?: return@mapNotNull null
                 val version = parseVersionTag(tag) ?: return@mapNotNull null
+                val body = obj.get("body")?.asString.orEmpty()
                 ReleaseInfo(
                     version = version,
                     rawTag = tag,
-                    notes = obj.get("body")?.asString.orEmpty(),
+                    notes = body,
                     prerelease = obj.get("prerelease")?.asBoolean ?: false,
                     publishedAt = obj.get("published_at")?.asString.orEmpty(),
-                    assets = parseAssets(obj)
+                    assets = parseAssets(obj),
+                    versionCode = parseVersionCodeMarker(body)
                 )
             }
         }
     }.getOrNull()
+
+    /**
+     * 从 Release 正文的 HTML 注释里读 versionCode。
+     *
+     * 约定：CI 在正文第一行写入 `<!-- aigo-versionCode:194 -->`（见 android-release.yml）。
+     * HTML 注释在 GitHub 页面不渲染，用户看不到；API 返回的 body 原样带回来。
+     * 旧 Release 没这行，返回 null，回退到「只比 versionName」的旧行为。
+     */
+    private fun parseVersionCodeMarker(body: String): Int? {
+        val m = VERSION_CODE_MARKER.find(body) ?: return null
+        return m.groupValues[1].toIntOrNull()
+    }
 
     private fun toVersionUpdate(release: ReleaseInfo): VersionUpdate {
         val notes = release.notes.trim()
@@ -314,7 +361,15 @@ class UpdateCheckService @Inject constructor(
         val notes: String,
         val prerelease: Boolean,
         val publishedAt: String = "",
-        val assets: List<UpdateAsset>
+        val assets: List<UpdateAsset>,
+        /**
+         * 本 Release 的 versionCode，从正文的 `<!-- aigo-versionCode:N -->` 注释读出。
+         *
+         * 为什么需要：只比 versionName 时，同版本号重发（1.0.7 → 1.0.7，只改内容）
+         * 会被判成「已是最新」，装了旧包的人永远收不到通知。而真实区别在 versionCode。
+         * 旧 Release（本次之前发的）正文里没有这个注释，解析为 null，按旧规则比对。
+         */
+        val versionCode: Int? = null
     )
 
     /** 解析 Release 的资产列表；`digest` 只认 sha256，其它算法（或缺失）一律置 null。 */
@@ -337,6 +392,10 @@ class UpdateCheckService @Inject constructor(
     private companion object {
         const val GITHUB_RELEASES_API = "https://api.github.com/repos/steveneng2020/AiGo/releases"
         const val SHA256_PREFIX = "sha256:"
+
+        /** Release 正文里的 versionCode 标记，由 CI 写入：`<!-- aigo-versionCode:194 -->`。 */
+        val VERSION_CODE_MARKER = Regex("""<!--\s*aigo-versionCode:\s*(\d+)\s*-->""")
+
         val SHARED_CLIENT by lazy {
             okhttp3.OkHttpClient.Builder()
                 .proxyAuthenticator(com.nox.core.net.AppProxy.okHttpAuthenticator)

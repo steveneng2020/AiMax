@@ -184,7 +184,16 @@ sealed interface UpdateCheckUiState {
     data class NewVersion(
         val latestTag: String,
         val changelog: String,
-        val asset: UpdateAsset? = null
+        val asset: UpdateAsset? = null,
+        /**
+         * 是否「同版本号修复版」：远端 versionName 与本机相同，仅 versionCode 更大。
+         *
+         * 用弹窗文案区分两种情况：
+         *  - false（常规升级）：标题「发现新版本 v1.0.8」
+         *  - true（同版本号重发）：标题「v1.0.7 有修复更新」
+         * 否则用户看到「新版本 v1.0.7」而自己当前就是 1.0.7，会以为装错了。
+         */
+        val sameVersionPatch: Boolean = false
     ) : UpdateCheckUiState
 
     /** 正在下载更新包（关闭弹窗不中断，重开可见进度）。 */
@@ -1856,8 +1865,10 @@ class SettingsViewModel @Inject constructor(
                 _updateCheckVisible.value = true
                 _updateCheckState.value = UpdateCheckUiState.Checking
             }
+            val localVersionName = currentVersionName()
             val result = updateCheckService.checkForUpdate(
-                currentVersion = currentVersionName(),
+                currentVersion = localVersionName,
+                currentVersionCode = currentVersionCode(),
                 channel = updateCheckSettingsRepository.channel
             )
             _updateCheckState.value = when (result) {
@@ -1866,10 +1877,14 @@ class SettingsViewModel @Inject constructor(
                 }
                 is UpdateCheckResult.NewVersion -> {
                     _updateCheckVisible.value = true
+                    // 远端最新版的 versionName 与本机相同 → 这是同版本号修复版。
+                    val latestName = result.info.latestTag.removePrefix("v").substringBefore('-').substringBefore('+')
+                    val samePatch = latestName == localVersionName
                     UpdateCheckUiState.NewVersion(
                         latestTag = result.info.latestTag,
                         changelog = result.info.changelog,
-                        asset = result.info.latestAsset
+                        asset = result.info.latestAsset,
+                        sameVersionPatch = samePatch
                     )
                 }
                 is UpdateCheckResult.Error -> {
@@ -2039,6 +2054,22 @@ class SettingsViewModel @Inject constructor(
     private fun currentVersionName(): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
     }.getOrDefault("unknown")
+
+    /**
+     * 本机 versionCode。用于「同版本号重发」的判定：
+     * versionName 相等时，远端 versionCode 更大才算有新版本。
+     *
+     * longVersionCode 从 API 28 起提供；minSdk 26 走 versionCode 回退（与 AboutSection 一致）。
+     */
+    private fun currentVersionCode(): Long? = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    }.getOrNull()
 
     /**
      * 判断日志行是否属于某个 MCP server：只认 MCP 组件写下的日志（tag 以 `Mcp` 开头，

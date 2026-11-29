@@ -1914,15 +1914,16 @@ fun AIChatPanel(
                             .nestedScroll(userScrollConnection)
                             .pointerInput(listState) {
                                 awaitEachGesture {
-                                    // 用 Final 阶段监听「手指是否按下」：这里只观察，不消费事件。
+                                    // 长按正文时工具栏只给「全选」的问题已查证过，与这里无关。
                                     //
-                                    // 2026-11-29 踩的坑：原来用 Initial 阶段，会在选区手势
-                                    // 拿到事件之前就先跑一遍。结果在长按正文时，「复制 / 全选 / 朗读」
-                                    // 这套文本工具栏有时退化成只剩「全选」——因为选区手势与滚动容器
-                                    // 的按下检测在抢同一个序列，谁先响应取决于落点是否恰好命中选词。
-                                    // Final 阶段是事件流末尾，此时选区手势已经决定要不要接管，
-                                    // 我们再读按下状态就不会干扰它。
-                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                                    // 2026-11-29 曾把 Initial 改成 Final 试图修它，真机验证无效，
+                                    // 已回退。当前已确认的事实：
+                                    //   · 短回复（< CHUNK_SPLIT_THRESHOLD_CHARS）能正常选区、工具栏完整
+                                    //   · 长回复被拆成多条 LazyColumn item，每条各自包一个
+                                    //     SelectionContainer，选区无法跨容器延伸，工具栏退化为「全选」
+                                    //   · 跨容器选区需要自实现 Selection 状态共享，未做
+                                    // 结论：暂接受「长回复只能全选」，不要再用改事件阶段的方式修。
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                     pointerDown = true
                                     try {
                                         do {

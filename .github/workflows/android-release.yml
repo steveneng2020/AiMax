@@ -474,6 +474,19 @@ jobs:
             notes=$(printf '> 注意：CHANGELOG.md 里没有找到 %s 的条目，以下是最新一版的内容。\n\n%s' "$tag" "$latest")
           fi
 
+          # 把 versionCode 写进正文的 HTML 注释，供应用内更新检查读取。
+          #
+          # 为什么需要：checkForUpdate 原先只比 versionName。同版本号重发时
+          # （如 1.0.7 → 1.0.7，只改了内容），两者 versionName 字符串相等，
+          # 判定为「已是最新」，已经装了旧包的用户永远收不到通知——而真实
+          # 区别在 versionCode（提交数）。
+          #
+          # 为什么用注释：GitHub 渲染 Markdown 时注释不显示，用户在 Release
+          # 页面看不到这一行；但 API 返回的 body 里原样保留，客户端正则可读。
+          version_code=$(git rev-list --count HEAD)
+          notes=$(printf '<!-- aigo-versionCode:%s -->\n%s' "$version_code" "$notes")
+          echo "release body versionCode = $version_code"
+
           delimiter="EOF_$(date +%s)"
           echo "body<<${delimiter}" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$notes" >> "$GITHUB_OUTPUT"

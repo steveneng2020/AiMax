@@ -63,9 +63,27 @@ def main() -> int:
     # 交接程序/ 下对 CLAUDE.md 的引用也查（这些文档不在仓库内，允许不存在）
     handoff_dir = pathlib.Path("/root/workspace/交接程序")
     ext_bad = []
-    if handoff_dir.is_dir():
-        for p in sorted(handoff_dir.glob("*.md")):
-            t = p.read_text(encoding="utf-8", errors="ignore")
+    # The host handoff directory is an optional local mirror, not part of the checkout.
+    # GitHub-hosted runners may have /root/workspace present but inaccessible to the
+    # runner user; treat that exactly like an absent optional mirror, never fail CI on
+    # an unrelated host filesystem permission boundary.
+    try:
+        handoff_readable = handoff_dir.is_dir()
+    except OSError as exc:
+        handoff_readable = False
+        print(f"宿主交接目录不可读，跳过可选引用检查：{handoff_dir} ({exc.__class__.__name__})")
+    if handoff_readable:
+        try:
+            handoff_files = sorted(handoff_dir.glob("*.md"))
+        except OSError as exc:
+            handoff_files = []
+            print(f"宿主交接目录枚举失败，跳过可选引用检查：{handoff_dir} ({exc.__class__.__name__})")
+        for p in handoff_files:
+            try:
+                t = p.read_text(encoding="utf-8", errors="ignore")
+            except OSError as exc:
+                print(f"交接文档不可读，跳过：{p} ({exc.__class__.__name__})")
+                continue
             for ln, n in collect_refs(t):
                 if n not in heads:
                     ext_bad.append((p.name, ln, n))

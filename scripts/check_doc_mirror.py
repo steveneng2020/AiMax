@@ -77,7 +77,15 @@ def digest(p: pathlib.Path) -> str:
 
 
 def main() -> int:
-    if not DOCS.is_dir():
+    # Host-only backup mirror: CI runners may have a protected /root/workspace path.
+    # An inaccessible optional mirror is equivalent to no mirror; repo-local copies
+    # are checked separately by the tree gates.
+    try:
+        docs_available = DOCS.is_dir()
+    except OSError as exc:
+        print(f"宿主副本目录不可读，跳过可选镜像检查：{DOCS} ({exc.__class__.__name__})")
+        return 0
+    if not docs_available:
         print(f"宿主副本目录不存在，跳过：{DOCS}")
         return 0
 

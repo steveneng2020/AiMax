@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +85,34 @@ class ChangelogCheckerTests(unittest.TestCase):
             evidence, changed = checker._source_evidence(base, tip)
             self.assertNotIn("FakeImplementation", evidence)
             self.assertEqual([], changed)
+
+
+class OptionalHostMirrorTests(unittest.TestCase):
+    def test_unreadable_host_handoff_directory_does_not_fail_repo_xrefs(self):
+        checker = load("check_doc_xref")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "CLAUDE.md").write_text("### 3.1 Example\\nSee 3.1.\\n", encoding="utf-8")
+            checker.CLAUDE = root / "CLAUDE.md"
+            handoff = Path("/root/workspace/交接程序")
+            original = Path.is_dir
+            def guarded(path):
+                if path == handoff:
+                    raise PermissionError("runner cannot stat host mirror")
+                return original(path)
+            with mock.patch.object(Path, "is_dir", guarded):
+                self.assertEqual(0, checker.main())
+
+    def test_unreadable_host_docs_directory_is_treated_as_absent(self):
+        checker = load("check_doc_mirror")
+        original = Path.is_dir
+        docs = Path("/root/workspace/docs")
+        def guarded(path):
+            if path == docs:
+                raise PermissionError("runner cannot stat host docs")
+            return original(path)
+        with mock.patch.object(Path, "is_dir", guarded):
+            self.assertEqual(0, checker.main())
 
 
 class PushRangeTests(unittest.TestCase):

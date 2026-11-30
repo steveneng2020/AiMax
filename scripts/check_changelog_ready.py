@@ -26,10 +26,11 @@
 
 退出码：0 可出包；1 需先修 CHANGELOG。
 """
+import argparse
 import re
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,18 +39,28 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 HEADER_RE = re.compile(r"^## (v[\d.]+) — (\d{4})-(\d{2})-(\d{2})\s*$", re.MULTILINE)
 # App 端 UpdateCheckService.parseReleaseNotes 用的就是这个形状；
 # 写成缩进子条目不匹配，关于页那一条会退化成纯文本（不加粗）。
-ITEM_RE = re.compile(r"^- \*\*(.+?)\*\*\s*[：:]\s*(.+)$", re.MULTILINE)
+ITEM_RE = re.compile(r"^- \*\*(.+?)\*\*(?:\s*[（(][A-Za-z_][A-Za-z0-9_.]*[）)])?\s*[：:]\s*(.+)$", re.MULTILINE)
 
 
 def main() -> int:
-    quiet = "--quiet" in sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--tree", help="validate the exact staged/CI tree")
+    args = parser.parse_args()
     problems = []
 
-    if not CHANGELOG.exists():
+    if not args.tree and not CHANGELOG.exists():
         print("[FAIL] 找不到 CHANGELOG.md，关于页的更新日记会是空的")
         return 1
 
-    text = CHANGELOG.read_text(encoding="utf-8")
+    if args.tree:
+        proc = subprocess.run(["git", "show", f"{args.tree}:{CHANGELOG.name}"], cwd=str(ROOT), capture_output=True, text=True)
+        if proc.returncode:
+            print(f"[FAIL] {args.tree} 中找不到 {CHANGELOG.name}")
+            return 1
+        text = proc.stdout
+    else:
+        text = CHANGELOG.read_text(encoding="utf-8")
     headers = list(HEADER_RE.finditer(text))
     if not headers:
         print("[FAIL] CHANGELOG.md 里没有 `## vX.Y.Z — YYYY-MM-DD` 格式的版本标题")
@@ -58,16 +69,8 @@ def main() -> int:
     latest = headers[0]
     version = latest.group(1)
     ver_date = date(int(latest.group(2)), int(latest.group(3)), int(latest.group(4)))
-    today = date.today()
-    yesterday = today - timedelta(days=1)
-
-    if ver_date > today:
-        problems.append(f"{version} 的日期 {ver_date} 晚于今天 {today}（未来日期一定是错的）")
-    if ver_date < yesterday:
-        problems.append(
-            f"{version} 的日期 {ver_date} 早于昨天 {yesterday}："
-            f"这版多半已经在打包含内，本次改动要么补进这一版，要么新增一个版本小节"
-        )
+    # 日期语义由 check_changelog_date.py / check_release_metadata.py 校验；
+    # 这里仅验证输入结构。已发布版本的日期可以早于今天，不代表日记过期。
 
     # 该版本的条目
     start = latest.end()
@@ -102,9 +105,9 @@ def main() -> int:
         print("  改完再跑一次本脚本，通过后重新构建。")
         return 1
 
-    if not quiet:
+    if not args.quiet:
         print(f"[PASS] CHANGELOG 就绪：{version}（{ver_date}），{len(items)} 条要点")
-        if dirty:
+        if dirty and not args.tree:
             print("       ⚠ CHANGELOG.md 有未提交改动——出包读的是工作区版本，")
             print("         确认这就是你要打进包里的内容。")
     return 0

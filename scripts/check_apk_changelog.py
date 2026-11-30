@@ -64,15 +64,18 @@ def normalize(text):
     return text.strip()
 
 
-def expected_from_repo():
-    """用与 Gradle 相同的解析脚本，得到「应该是怎样」。"""
+def expected_from_repo(tree=None):
+    """用与 Gradle 相同的解析脚本，读取工作树或明确的候选 Git tree。"""
     if not CHANGELOG.exists():
         die(f"CHANGELOG.md 不存在：{CHANGELOG}")
     if not PARSER.exists():
         die(f"解析脚本不存在：{PARSER}")
 
+    command = [sys.executable, str(PARSER)]
+    if tree:
+        command.extend(["--tree", tree])
     proc = subprocess.run(
-        [sys.executable, str(PARSER)],
+        command,
         cwd=str(ROOT),
         capture_output=True,
         text=True,
@@ -186,7 +189,7 @@ def compare(expected, actual, quiet=False):
     return errors
 
 
-def check_archived_dir(build_output, quiet=False):
+def check_archived_dir(build_output, quiet=False, tree=None):
     """校验 build-output 里最新的 debug APK。
 
     存在意义：装包是最后一道关。即使出包时校验过，
@@ -206,7 +209,7 @@ def check_archived_dir(build_output, quiet=False):
         return []
 
     newest = apks[0]
-    expected = expected_from_repo()
+    expected = expected_from_repo(tree)
     actual = actual_from_apk(newest)
     errors = compare(expected, actual, quiet=quiet)
     if errors and not quiet:
@@ -216,13 +219,29 @@ def check_archived_dir(build_output, quiet=False):
 
 def main():
     quiet = "--quiet" in sys.argv
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    tree = None
+    if "--tree" in sys.argv:
+        idx = sys.argv.index("--tree")
+        tree = sys.argv[idx + 1] if idx + 1 < len(sys.argv) else None
+    raw_args = sys.argv[1:]
+    args = []
+    skip = False
+    for arg in raw_args:
+        if skip:
+            skip = False
+            continue
+        if arg == "--tree":
+            skip = True
+            continue
+        if arg.startswith("--"):
+            continue
+        args.append(arg)
 
     # --dir 模式：校验指定目录里最新的 APK（装包前用）
     dir_mode = "--dir" in sys.argv
     if dir_mode:
         target = args[0] if args else str(ROOT / "build-output")
-        errors = check_archived_dir(target, quiet=quiet)
+        errors = check_archived_dir(target, quiet=quiet, tree=tree)
         if errors:
             print("[FAIL] 归档里最新的包与 CHANGELOG.md 不一致：", file=sys.stderr)
             for err in errors[:8]:
@@ -236,7 +255,7 @@ def main():
         die("用法：check_apk_changelog.py <apk路径> [--quiet]\n"
             "      check_apk_changelog.py --dir [目录]  # 校验目录里最新的包")
 
-    expected = expected_from_repo()
+    expected = expected_from_repo(tree)
     actual = actual_from_apk(args[0])
     errors = compare(expected, actual, quiet=quiet)
 

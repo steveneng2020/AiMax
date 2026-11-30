@@ -63,6 +63,9 @@ SCRIPTS = [
     "select_tests.py", "gen-readme-highlights.py",
     "verify_panel_alignment.py", "check_migrations.py", "check_active_session.py",
     "check_doc_xref.py", "check_doc_mirror.py", "check_doc_consistency.py",
+    "check_release_metadata.py", "check_gate_contract.py", "check_pushed_apk.py",
+    "check_changelog_claims.py", "check_duplicate_mechanism.py", "push_ref_paths.py",
+    "run_quality_gate.py", "snapshot_tree.py", "install-hooks.sh",
     "aigo-verify",
 ]
 

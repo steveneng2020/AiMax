@@ -560,9 +560,14 @@ private fun MirrorSourceDialog(
 
 /** GitHub tag 形如 v1.7.0 / 1.7.0 / v1.7.0-rc1，提取出纯版本号。 */
 internal fun parseVersionTag(tag: String): String? {
+    // Release 列表里可能混有保护 tag、CI 临时 tag（如 pre-merge-upstream-b240c97）。
+    // 旧实现只去掉 v 前缀并截空格，导致这些非版本 tag 也被当作历史版本，
+    // 甚至把临时 Release 的构建日志渲染进「更新内容」。只接受 SemVer tag。
     val raw = tag.trim().removePrefix("v")
-    val seg = raw.substringBefore(' ')
-    return seg.ifBlank { null }
+    val semVer = Regex(
+        """^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"""
+    )
+    return raw.takeIf { semVer.matches(it) }
 }
 
 /**
@@ -907,12 +912,18 @@ private fun kindLabel(kind: String): String = when (kind) {
 }
 
 /** ISO-8601 → `2026.11.17`；解析失败时原样返回，缺失时返回空串（不显示日期）。 */
-private fun formatReleaseDate(iso: String): String {
+internal fun formatReleaseDate(iso: String): String {
     if (iso.isBlank()) return ""
-    return runCatching {
-        val date = iso.substringBefore("T")
-        date.replace('-', '.')
-    }.getOrDefault("")
+    val date = runCatching {
+        // 内置 CHANGELOG 的 yyyy-MM-dd 是用户本地日历日，原样保留；
+        // GitHub published_at / Atom updated 是时间戳，统一换算为发布地时区。
+        runCatching { java.time.LocalDate.parse(iso) }.getOrElse {
+            java.time.Instant.parse(iso)
+                .atZone(java.time.ZoneId.of("Asia/Shanghai"))
+                .toLocalDate()
+        }
+    }.getOrNull() ?: return ""
+    return date.toString().replace('-', '.')
 }
 
 private const val PREVIEW_COUNT = 3

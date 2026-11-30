@@ -1,274 +1,227 @@
 #!/usr/bin/env python3
-"""校验更新日记「新增/改进」条目是否真有本版本的代码改动支撑。
+"""Fail-closed changelog claim and upstream provenance checker.
 
-为什么需要这道门禁
-------------------
-2026-11-28~29 发 v1.0.7 时连续犯了两次同类错误，都是「文实不符」：
-
-  第 1 次：把「对话分支 / LaTeX 公式渲染 / 提示词片段管理」写进 v1.0.7 的「新增」。
-           实际这三项在 v1.0.0（e275f7a，上游 Nox 基线）就已存在，
-           本版根本没碰过它们。
-  第 2 次：改成「4 条：三项 P0 + 提示词」。再查后发现三项 P0 里
-           对话分支与 LaTeX 都是上游基线，只有提示词入口是本版做的。
-           而「运行中插话」还是自己造了一套与既有机制重复的实现。
-
-根因不是笔误，是**查证方法错了**：
-  - 只 grep 函数名/字符串资源名 → 该名字在基线里就有，于是误判「已发布」
-    或反过来误判「这是新增」。名字存在 ≠ 该版本做了改动。
-  - 只看 tag 不看 diff 范围 → 分不清「上游带来的」与「本版写的」。
-
-判据设计
---------
-一个条目标题要在日记里以「新增/改进」出现，必须有**本版本提交范围内**
-的代码改动能对上。做法：
-
-  1. 取 CHANGELOG 最新版本小节里的条目标题。
-  2. 取本版本基线（上一个 tag）到 HEAD 之间改过的源码文件与新增的标识符。
-  3. 条目里的**关键词**若在改动集中完全找不到，判为「无改动支撑」。
-  4. 关键词全部命中「上游基线已有」的已知符号时，另给提示。
-
-为了让检查可判定，要求写日记时把**稳定标识符**（类名/函数名/字符串资源名）
-写进条目的括号里，例如：
-
-    - **对话分支**（forkFromMessage）：……
-
-没有标识符的条目无法自动核对，只报「无法核对」而不判失败——
-因为纯文案类改动（改名、换图标）本来就没有新标识符。
-
-用法
-----
-    python3 scripts/check_changelog_claims.py            # 检查 HEAD
-    python3 scripts/check_changelog_claims.py --base v1.0.6
-    python3 scripts/check_changelog_claims.py --quiet
-
-退出码：0 通过；1 有「声称新增但无改动支撑」的条目。
+Input is an explicit Git tree. Production code in that same tree is the only evidence for
+self-developed claims. Documentation, changelog text, comments, strings, and tests never count.
 """
+from __future__ import annotations
 
+import argparse
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CHANGELOG = ROOT / "CHANGELOG.md"
-
-VERSION_HEADING = re.compile(r"^##\s+(v[\d.]+(?:-[\w.]+)?)\s*[—–-]\s*(\d{4}-\d{2}-\d{2})\s*$", re.MULTILINE)
-# 条目形如：「- **标题**（标识符）：说明」
-ITEM_WITH_SYMBOL = re.compile(r"^-\s+\*\*(.+?)\*\*\s*[（(]([^）)]+)[）)]\s*[：:]", re.MULTILINE)
-ITEM_ANY = re.compile(r"^-\s+\*\*(.+?)\*\*\s*[：:]", re.MULTILINE)
-
-# 这些分类里的条目是「新能力承诺」，必须有改动支撑。
-# 「上游同步」不算——它讲的是合并进来的别人的代码，本来就该在基线之外。
-CLAIM_SECTIONS = ("新增", "改进", "优化", "修复")
-
-# 「新增」必须有标识符才能自动核对——这是硬要求。
-#
-# 为什么只有「新增」强制：「改进/优化/修复」里大量是改名、换图标、改位置，
-# 本来就没新标识符（例如「系统规则改名为提示词」）。而「新增」是在向用户
-# 承诺多了一样东西，如果连一个可用工具核查的标识符都拿不出来，那它要么
-# 是上游早有的，要么根本不存在——两种都必需被拦下。
-#
-# 2026-11-29 的教训：v1.0.7 写成「新增：对话分支 / LaTeX / 运行中插话」
-# 三条，都没写标识符，检查器于是全部归入「无法核对」直接放行。
-# 强制后这类模糊描述会当场拦下。
-REQUIRE_SYMBOL_SECTIONS = ("新增",)
+VERSION_RE = re.compile(r"^##\s+(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s*[—–-]\s*(\d{4}-\d{2}-\d{2})\s*$", re.M)
+ITEM_WITH_SYMBOL = re.compile(r"^-\s+\*\*(.+?)\*\*\s*[（(]([A-Za-z_][A-Za-z0-9_.,]*)[）)]\s*[：:]", re.M)
+ITEM_ANY = re.compile(r"^-\s+\*\*(.+?)\*\*\s*(?:[（(][A-Za-z_][A-Za-z0-9_.]*[）)]\s*)?[：:]", re.M)
+SELF_SECTIONS = {"新增", "改进", "优化", "修复"}
 
 
-def run(cmd, **kw):
-    return subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, **kw)
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True)
 
 
-def latest_version():
-    try:
-        text = CHANGELOG.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        print("[FAIL] 找不到 CHANGELOG.md")
-        sys.exit(1)
-    headings = list(VERSION_HEADING.finditer(text))
-    if not headings:
-        print("[FAIL] CHANGELOG.md 里没有 `## vX.Y.Z — YYYY-MM-DD` 格式的版本标题")
-        sys.exit(1)
-    head = headings[0]
-    end = headings[1].start() if len(headings) > 1 else len(text)
-    return head.group(1), text[head.end():end]
+def versions(text: str):
+    headers = list(VERSION_RE.finditer(text))
+    return [(h, text[h.end():headers[i + 1].start() if i + 1 < len(headers) else len(text)])
+            for i, h in enumerate(headers)]
 
 
-def previous_tag():
-    out = run(["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD^"])
-    tag = out.stdout.strip()
-    return tag or None
+def version_key(value: str):
+    value = value.removeprefix("v")
+    core, _, prerelease = value.partition("-")
+    numbers = tuple(int(part) for part in core.split("."))
+    # Stable release sorts after its prereleases.
+    return numbers, (1, "") if not prerelease else (0, prerelease)
 
 
-def changed_files(base):
-    rng = f"{base}..HEAD" if base else "HEAD"
-    out = run(["git", "diff", "--name-only", rng])
-    return [f for f in out.stdout.splitlines() if f.strip()]
-
-
-def added_lines(base):
-    rng = f"{base}..HEAD" if base else "HEAD"
-    out = run(["git", "diff", "-U0", rng])
-    if not out.stdout:
-        return ""
-    return "\n".join(
-        ln for ln in out.stdout.splitlines()
-        if ln.startswith("+") and not ln.startswith("+++")
-    )
-
-
-def claim_items(body):
-    """按分类切出「新增/改进/优化/修复」下的条目，返回 [(分类, 标题, 标识符或 None)]。"""
-    items = []
-    section = None
-    for line in body.splitlines():
-        sec = re.match(r"^###\s+(.+?)\s*$", line)
-        if sec:
-            section = sec.group(1).strip()
+def previous_release_tag(version: str) -> str | None:
+    tags = git("tag", "--list", "v*").stdout.splitlines()
+    candidates = []
+    for tag in tags:
+        if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
             continue
-        if section not in CLAIM_SECTIONS:
+        if version_key(tag) < version_key(version):
+            candidates.append(tag)
+    return max(candidates, key=version_key) if candidates else None
+
+
+def _read_tree_file(tree: str, path: str) -> str | None:
+    result = git("show", f"{tree}:{path}")
+    return result.stdout if result.returncode == 0 else None
+
+
+def _source_evidence(base: str, target: str) -> tuple[set[str], list[str]]:
+    diff = git("diff", "--unified=0", base, target, "--", "app/src/main")
+    if diff.returncode:
+        raise RuntimeError(diff.stderr.strip() or "git diff failed")
+    evidence: set[str] = set()
+    changed: list[str] = []
+    path = ""
+    block_comment = triple_string = False
+
+    for raw in diff.stdout.splitlines():
+        if raw.startswith("+++ b/"):
+            path = raw[6:]
+            block_comment = triple_string = False
+            if path.startswith("app/src/main/") and path.endswith((".kt", ".java", ".xml")):
+                changed.append(path)
             continue
-        m = ITEM_WITH_SYMBOL.match(line)
-        if m:
-            items.append((section, m.group(1).strip(), m.group(2).strip()))
+        if not path or not raw.startswith("+") or raw.startswith("+++"):
             continue
-        m = ITEM_ANY.match(line)
-        if m:
-            items.append((section, m.group(1).strip(), None))
-    return items
-
-
-def symbols_exist_in_base(symbols, base):
-    """某个标识符是否在上一个 tag 里就已存在（存在=不是本版新增）。"""
-    if not base:
-        return {}
-    found = {}
-    for sym in symbols:
-        out = run(["git", "grep", "-l", sym, base, "--", "app/src"])
-        found[sym] = bool(out.stdout.strip())
-    return found
-
-
-def synced_items_missing_source(body: str) -> list[str]:
-    """「上游同步」段里每条都必须在括号中注明来源提交号。
-
-    为什么单列一条检查
-    ------------------
-    2026-11-30 用户翻 v1.0.7 的 Release 页发现：11 条上游条目里有 5 条
-    （插件安装进度、会话折叠、多 Key 备注、插件名英文、工具残留清理、
-    项目工具对账）没写提交号。读者无法判断这些是谁做的、能不能去上游查。
-
-    上游条目的价值就在「可追溯」：写清 hash，用户与未来的自己都能
-    `git show <hash>` 对回去。漏了 hash 等于把别人的功劳讲成自己的。
-
-    判据：段内每个 `- **…**` 行的粗体标题里必须出现 7~40 位十六进制串。
-    """
-    if "### 上游同步" not in body:
-        return []
-    seg = body.split("### 上游同步", 1)[1]
-    # 到下一个二级标题为止
-    seg = seg.split("\n## ", 1)[0]
-    missing = []
-    for line in seg.splitlines():
-        m = re.match(r"^- \*\*(.+?)\*\*", line)
-        if not m:
+        line = raw[1:]
+        if path.endswith(".xml"):
+            evidence.update(re.findall(r"\bname=\"([A-Za-z_][A-Za-z0-9_]*)\"", line))
+            line = re.sub(r"<!--.*?-->", "", line)
+            if "<!--" in line:
+                line = line.split("<!--", 1)[0]
+            line = re.sub(r"\b(?:android|string|tools):[\w-]+\s*=\s*\"[^\"]*\"", "", line)
+            evidence.update(re.findall(r"</?([A-Za-z_][A-Za-z0-9_.]*)", line))
             continue
-        title = m.group(1)
-        if not re.search(r"（[0-9a-f]{7,40}", title):
-            missing.append(title)
-    return missing
+        if not path.endswith((".kt", ".java")):
+            continue
+
+        if triple_string:
+            if '"""' not in line:
+                continue
+            line = line.split('"""', 1)[1]
+            triple_string = False
+        while '"""' in line:
+            before, rest = line.split('"""', 1)
+            if '"""' not in rest:
+                line = before
+                triple_string = True
+                break
+            line = before + rest.split('"""', 1)[1]
+
+        if block_comment:
+            if "*/" not in line:
+                continue
+            line = line.split("*/", 1)[1]
+            block_comment = False
+        while "/*" in line:
+            before, rest = line.split("/*", 1)
+            if "*/" not in rest:
+                line = before
+                block_comment = True
+                break
+            line = before + rest.split("*/", 1)[1]
+        line = re.sub(r'''(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''', "", line)
+        line = line.split("//", 1)[0]
+        evidence.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", line))
+    return evidence, sorted(set(changed))
+
+
+def _symbol_in_ref(symbol: str, ref: str) -> bool:
+    result = git("grep", "-l", "-F", symbol, ref, "--", "app/src/main/java", "app/src/main/res")
+    return result.returncode == 0
+
+
+def upstream_items(text: str):
+    for header, body in versions(text):
+        section = None
+        for line in body.splitlines():
+            heading = re.match(r"^###\s+(.+?)\s*$", line)
+            if heading:
+                section = heading.group(1).strip()
+                continue
+            if section == "上游同步":
+                item = ITEM_ANY.match(line)
+                if item:
+                    yield header.group(1), item.group(1)
+
+
+def validate_upstream(text: str) -> list[str]:
+    problems = []
+    upstream_ref = "upstream/main"
+    if git("rev-parse", "--verify", "-q", f"{upstream_ref}^{{commit}}").returncode:
+        return ["缺少 upstream/main ref；来源无法核验，先 fetch upstream，禁止静默放行。"]
+    for version, title in upstream_items(text):
+        groups = re.findall(r"[（(]([0-9a-f]{7,40}(?:、[0-9a-f]{7,40})*)[）)]", title)
+        if not groups:
+            problems.append(f"{version} 上游条目缺来源 commit：{title}")
+            continue
+        for group in groups:
+            for short in group.split("、"):
+                resolved = git("rev-parse", "--verify", "-q", f"{short}^{{commit}}")
+                if resolved.returncode:
+                    problems.append(f"{version} 来源 {short} 不存在或不唯一：{title}")
+                    continue
+                if git("merge-base", "--is-ancestor", resolved.stdout.strip(), upstream_ref).returncode:
+                    problems.append(f"{version} 来源 {short} 不属于 {upstream_ref}：{title}")
+    return problems
 
 
 def main() -> int:
-    quiet = "--quiet" in sys.argv
-    base = None
-    if "--base" in sys.argv:
-        i = sys.argv.index("--base")
-        base = sys.argv[i + 1] if len(sys.argv) > i + 1 else None
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", help="发布基线 tag；默认取 changelog 当前版本之前最新的 release tag")
+    parser.add_argument("--tree", default="HEAD", help="必须是待检验的 Git tree-ish，例如 pre-commit 的 index tree")
+    parser.add_argument("--quiet", action="store_true")
+    args = parser.parse_args()
+
+    text = _read_tree_file(args.tree, "CHANGELOG.md")
+    if text is None:
+        print(f"[FAIL] 候选 tree {args.tree} 中没有 CHANGELOG.md")
+        return 1
+    all_versions = versions(text)
+    if not all_versions:
+        print("[FAIL] CHANGELOG 没有合法 SemVer 版本章节")
+        return 1
+
+    latest_header, latest_body = all_versions[0]
+    version = latest_header.group(1)
+    base = args.base or previous_release_tag(version)
     if base is None:
-        base = previous_tag()
-
-    version, body = latest_version()
-    items = claim_items(body)
-
-    if not items:
-        if not quiet:
-            print(f"[PASS] {version} 没有需要核对的新增/改进条目")
-        return 0
-
-    synced_missing = synced_items_missing_source(body)
-    if synced_missing:
-        print(f"[FAIL] {version} 的「上游同步」有 {len(synced_missing)} 条没注明来源提交号：")
-        for title in synced_missing:
-            print(f"       {title}")
-        print()
-        print("  上游同步条目必须写到「谁的代码」：在标题括号里补 7 位提交号，")
-        print("  如 `- **修复 · 插件名显示英文（7bd2acc）**：…`。")
-        print("  漏了它，读者无法判断这是上游带来的还是本项目写的，")
-        print("  也没法 `git show <hash>` 对回去。")
+        print(f"[FAIL] 无法找到 {version} 之前的正式 release tag，拒绝猜测实现基线")
+        return 1
+    if git("rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode:
+        print(f"[FAIL] 基线 tag 不存在：{base}")
         return 1
 
-    files = changed_files(base)
-    src_touched = [f for f in files if re.match(r"^app/src/", f)]
-    plus = added_lines(base)
-
-    problems = []
-    unverified = []
-    missing_symbol = []
-
-    for section, title, symbol in items:
-        if symbol is None:
-            if section in REQUIRE_SYMBOL_SECTIONS:
-                missing_symbol.append((section, title))
-            else:
-                unverified.append((section, title))
+    problems = validate_upstream(text)
+    section = None
+    claims = []
+    for line in latest_body.splitlines():
+        heading = re.match(r"^###\s+(.+?)\s*$", line)
+        if heading:
+            section = heading.group(1).strip()
             continue
+        if section not in SELF_SECTIONS:
+            continue
+        any_item = ITEM_ANY.match(line)
+        if not any_item:
+            continue
+        with_symbol = ITEM_WITH_SYMBOL.match(line)
+        if not with_symbol:
+            problems.append(f"自研条目缺实现标识符 `（name）`：{section}: {any_item.group(1)}")
+            continue
+        claims.append((section, with_symbol.group(1), with_symbol.group(2).split(",")))
 
-        # 标识符拼写可能带修饰，逐个 substring 检查改动集里是否出现。
-        hit = symbol in plus
-        if not hit:
-            in_base = symbols_exist_in_base([symbol], base).get(symbol, False)
-            if in_base:
-                problems.append((
-                    section, title, symbol,
-                    f"「{symbol}」在上一个 tag {base} 里就已存在，本版 diff 里没有新增它"
-                ))
-            else:
-                problems.append((
-                    section, title, symbol,
-                    f"本版 diff 里找不到「{symbol}」，也没有对应的新增行"
-                ))
+    if claims:
+        try:
+            evidence, changed = _source_evidence(base, args.tree)
+        except RuntimeError as exc:
+            print(f"[FAIL] 无法获取候选源码差异：{exc}")
+            return 1
+        for category, title, symbols in claims:
+            for symbol in symbols:
+                if symbol not in evidence:
+                    if _symbol_in_ref(symbol, base):
+                        problems.append(f"{category}「{title}」标识符 {symbol} 在 {base} 已存在，不能作为本版改动证明")
+                    else:
+                        problems.append(f"{category}「{title}」标识符 {symbol} 不在生产源码增量中")
+        if not changed:
+            problems.append("有自研日记条目，但版本基线到候选 tree 没有生产源码修改")
 
-    if problems or missing_symbol:
-        if problems:
-            print(f"[FAIL] {version} 的条目缺少改动支撑（基于 {base or 'HEAD'}）：")
-            for section, title, symbol, why in problems:
-                print(f"       [{section}] {title}")
-                print(f"            {why}")
-        if missing_symbol:
-            print(f"[FAIL] {version} 的「新增」条目没有标识符，无法核对：")
-            for section, title in missing_symbol:
-                print(f"       [{section}] {title}")
-            print("           请在标题后括号里写实现标识符，如 `- **对话分支**（forkFromMessage）：…`")
-        print()
-        print("  这不是格式问题，是「更新日记说做了、代码里查不到」——")
-        print("  用户装完会发现功能本来就有，或者根本没有，两种都算虚报。")
-        print()
-        print("  两种正确做法：")
-        print("    1. 若功能确实早就有 → 从「新增/改进」里删掉该条，或移到「上游同步」")
-        print("    2. 若本版确实做了 → 把真实实现的标识符写进条目的括号里，")
-        print("       并在本次提交范围内确实存在对应改动")
+    if problems:
+        print("[FAIL] 更新日记/门禁来源校验：")
+        for problem in problems:
+            print(f"  - {problem}")
         return 1
-
-    if not quiet:
-        print(f"[PASS] {version} 条目改动支撑核对通过（基于 {base or 'HEAD'}，"
-              f"{len(items) - len(unverified)} 条带标识符）")
-        if unverified:
-            print(f"       另有 {len(unverified)} 条无标识符，无法自动核对：")
-            for section, title in unverified:
-                print(f"         [{section}] {title}")
-            print("       （纯文案/改位置类改动属正常，确认符合事实即可）")
-        if not src_touched:
-            print("       注意：本版没有改动 app/src 下任何文件")
+    if not args.quiet:
+        print(f"[PASS] {version} 自研条目仅由 {base}..{args.tree} 生产源码证明；所有历史上游来源有效")
     return 0
 
 

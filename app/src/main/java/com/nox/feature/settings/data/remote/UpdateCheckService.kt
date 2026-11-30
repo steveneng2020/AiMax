@@ -214,9 +214,9 @@ class UpdateCheckService @Inject constructor(
      * | 装了旧包、仓库已有新版本 | 远端（带 release 资产，更新检查要用） |
      * | 本地包比远端新（debug/预发，还没发 Release） | 内置（按 tag 补齐缺的版本） |
      *
-     * 合并策略按 tag 去重且**优先保留远端**：远端那条带 `asset`，
-     * 更新检查靠它下载；内置那条只有说明文字。
-     * 任一侧为空时直接返回另一侧，所以「网络挂了」只会少掉新版本，
+     * 合并策略按 tag 去重：远端数据提供下载 asset 与 versionCode；同一个 tag 的
+     * 发布时间、摘要与条目以 APK 内置 CHANGELOG 为准，因为它是项目自己维护的
+     * 版本日期事实源。任一侧为空时直接返回另一侧，所以「网络挂了」只会少掉新版本，
      * 不会变成空白页。
      */
     suspend fun fetchAllReleases(): List<VersionUpdate> = withContext(Dispatchers.IO) {
@@ -245,10 +245,16 @@ class UpdateCheckService @Inject constructor(
         if (remote.isEmpty()) return@withContext bundled
         if (bundled.isEmpty()) return@withContext remote
         val merged = LinkedHashMap<String, VersionUpdate>()
-        remote.forEach { merged[it.tag] = it }
-        bundled.forEach { entry ->
-            if (!merged.containsKey(entry.tag)) {
-                merged[entry.tag] = entry
+        // 先放内置数据，再合并远端资产：同一个正式版本的日期与文案以随 APK
+        // 构建的 CHANGELOG 为准。Release.published_at 是 GitHub 元数据，曾出现
+        // 多个旧版本显示为同一天，且 UTC 日期直接截取会跨日错位。
+        bundled.forEach { merged[it.tag] = it }
+        remote.forEach { remoteEntry ->
+            val bundledEntry = merged[remoteEntry.tag]
+            merged[remoteEntry.tag] = if (bundledEntry == null) {
+                remoteEntry
+            } else {
+                preferBundledReleaseMetadata(remoteEntry, bundledEntry)
             }
         }
         // compareVersions 按 '.' 切分后逐段 toIntOrNull()，遇到 'v' 前缀会把它
@@ -541,7 +547,7 @@ class UpdateCheckService @Inject constructor(
      */
     private fun parseReleaseNotes(notes: String): Pair<String, List<ChangelogItem>> {
         if (notes.isBlank()) return "" to emptyList()
-        val itemRegex = Regex("""^-\s+\*\*(.+?)\*\*\s*[：:]\s*(.*)$""")
+        val itemRegex = Regex("""^-\s+\*\*(.+?)\*\*(?:[（(][A-Za-z_][A-Za-z0-9_.]*[）)])?\s*[：:]\s*(.*)$""")
         // 分类小标题 → kind。与 scripts/parse-changelog.py 的 SECTION_KINDS 保持一致：
         // 同一份 CHANGELOG 两处解析，分类口径必须一致，否则 App 与 Release 页对不上。
         // 未收录的小标题不改变 kind，沿用上一个——纯排版小标题（如「### 细节」）
@@ -694,6 +700,14 @@ class UpdateCheckService @Inject constructor(
  * 单独抽出来是因为它决定了「到底要不要告诉用户去等」——403 当普通错误处理
  * 会把「等一会就好」变成「检查失败」，用户会反复重试白白耗更多配额。
  */
+internal fun preferBundledReleaseMetadata(remote: VersionUpdate, bundled: VersionUpdate): VersionUpdate =
+    remote.copy(
+        publishedAt = bundled.publishedAt,
+        summary = bundled.summary,
+        items = bundled.items,
+        changelog = bundled.changelog
+    )
+
 internal fun isRateLimitedStatus(statusCode: Int): Boolean = statusCode == 403 || statusCode == 429
 
 /**

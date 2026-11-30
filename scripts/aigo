@@ -525,7 +525,7 @@ cmd_sync_rules() {
 case "${1:-}" in
   build)  shift; cmd_build "$@" ;;
   apk)    shift; cmd_apk "$@" ;;
-  gate)   shift; exec "$MAIN/scripts/aigo-gate.sh" "$@" ;;
+  gate)   shift; exec python3 "$MAIN/scripts/run_quality_gate.py" --tests "$@" ;;
   release-check) cmd_release_check ;;
   fast)   shift; cmd_fast "$@" ;;
   test)   cmd_test ;;

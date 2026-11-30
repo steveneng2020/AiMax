@@ -11,6 +11,7 @@ App 内关于页与 GitHub Release 页都从同一份 CHANGELOG.md 读取，
   python3 scripts/parse-changelog.py --markdown       # 输出 Release 用的 Markdown
   python3 scripts/parse-changelog.py --markdown-for v1.0.0   # 指定版本的 Markdown
   python3 scripts/parse-changelog.py --summary-for v1.0.0    # 指定版本的首条要点（APK 文件名用）
+  python3 scripts/parse-changelog.py --date-for v1.0.0       # 指定版本的发布日期（构建资产名用）
 
 输出 JSON 结构（items 平铺，每条带 kind 分类）：
   {
@@ -39,12 +40,13 @@ App 内关于页与 GitHub Release 页都从同一份 CHANGELOG.md 读取，
 
 import json
 import re
+import subprocess
 import sys
 
 VERSION_HEADING = re.compile(r"^##\s+(v[\d.]+(?:-[\w.]+)?)\s*[—–-]\s*(\d{4}-\d{2}-\d{2})\s*$")
 SECTION_HEADING = re.compile(r"^###\s+(.+?)\s*$")
 # 条目形如：「- **标题**：说明」或「- **标题**: 说明」
-ITEM = re.compile(r"^-\s+\*\*(.+?)\*\*[：:]\s*(.+)$")
+ITEM = re.compile(r"^-\s+\*\*(.+?)\*\*(?:[（(][A-Za-z_][A-Za-z0-9_.]*[）)])?\s*[：:]\s*(.+)$")
 # 子条目：缩进的「  - 说明」，是上一条 item 的补充段落。
 # 典型用法是把判据、实现要点这类细节挂在主条目下面，避免主条目过长。
 SUBITEM = re.compile(r"^\s{2,}-\s+(.+)$")
@@ -96,6 +98,8 @@ def parse(md: str):
 
     for raw in md.splitlines():
         line = raw.rstrip()
+        # Inline source-evidence comments are machine metadata; never show them in the changelog.
+        line = re.sub(r"<!--\s*aigo-evidence:[A-Za-z_][A-Za-z0-9_.]*\s*-->", "", line)
 
         if "<!--" in line:
             in_comment = True
@@ -196,8 +200,19 @@ def to_markdown(entry) -> str:
 
 def main() -> int:
     args = sys.argv[1:]
+    tree = None
+    if "--tree" in args:
+        index = args.index("--tree")
+        tree = args[index + 1] if index + 1 < len(args) else None
+        args = args[:index] + args[index + 2:]
     try:
-        md = open("CHANGELOG.md", encoding="utf-8").read()
+        if tree:
+            proc = subprocess.run(["git", "show", f"{tree}:CHANGELOG.md"], text=True, capture_output=True)
+            if proc.returncode:
+                raise FileNotFoundError(f"{tree}:CHANGELOG.md")
+            md = proc.stdout
+        else:
+            md = open("CHANGELOG.md", encoding="utf-8").read()
     except FileNotFoundError:
         sys.stderr.write("CHANGELOG.md 不存在\n")
         return 1
@@ -206,6 +221,16 @@ def main() -> int:
     if not data["entries"]:
         sys.stderr.write("CHANGELOG.md 里没有解析到任何版本（检查标题格式 ## vX.Y.Z — YYYY-MM-DD）\n")
         return 1
+
+    if "--date-for" in args:
+        idx = args.index("--date-for")
+        want = args[idx + 1] if len(args) > idx + 1 else ""
+        entry = next((e for e in data["entries"] if e["tag"] == want), None)
+        if entry is None:
+            sys.stderr.write(f"CHANGELOG.md 缺少 {want}，拒绝猜测资产发布日期\n")
+            return 2
+        sys.stdout.write(entry["date"])
+        return 0
 
     if "--summary-for" in args:
         # 取指定版本「最主要的更新」作为文件名片段。

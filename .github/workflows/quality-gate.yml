@@ -1,0 +1,59 @@
+name: Quality Gate
+
+# This runs for every proposed or direct change, including docs-only commits.
+# Local Git hooks are convenience checks; this workflow is the repository-side backstop.
+on:
+  push:
+    branches: [main, 'release/**', 'hotfix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Required source and release-note checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream provenance history
+        run: |
+          git remote add upstream https://github.com/xzyy03/Nox.git || true
+          git fetch upstream main --depth=200
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned gate dependencies
+        run: python -m pip install -r scripts/requirements-gate.txt
+
+      - name: Verify mandatory gate wiring
+        run: python3 scripts/check_gate_contract.py --ci
+
+      - name: Run fail-closed quality gate
+        run: python3 scripts/run_quality_gate.py --ci --tree HEAD
+
+      - name: Test gate checkers with positive and negative fixtures
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Run Android unit tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Test
+        run: ./gradlew :app:testUniversalDebugUnitTest --stacktrace

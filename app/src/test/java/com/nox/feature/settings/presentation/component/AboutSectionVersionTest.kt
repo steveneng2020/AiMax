@@ -34,8 +34,39 @@ class AboutSectionVersionTest {
     }
 
     @Test
-    fun parseVersionTag_takesSegmentBeforeSpace() {
-        assertEquals("1.7.0", parseVersionTag("1.7.0 extra metadata"))
+    fun parseVersionTag_rejectsTrailingMetadata() {
+        assertNull(parseVersionTag("1.7.0 extra metadata"))
+    }
+
+    @Test
+    fun parseVersionTag_rejectsProtectionAndBuildTags() {
+        assertNull(parseVersionTag("pre-merge-upstream-b240c97"))
+        assertNull(parseVersionTag("backup-before-merge-b37dd2a"))
+        assertNull(parseVersionTag("manual-2-2-g04bc2fa"))
+        assertNull(parseVersionTag("v1.0"))
+    }
+
+    @Test
+    fun parseVersionTag_acceptsSemVerBuildMetadata() {
+        assertEquals("1.7.0-dev.2+g04bc2fa.20261130", parseVersionTag("v1.7.0-dev.2+g04bc2fa.20261130"))
+    }
+
+    // ---- formatReleaseDate ----
+
+    @Test
+    fun formatReleaseDate_preservesBundledLocalDate() {
+        assertEquals("2026.11.30", formatReleaseDate("2026-11-30"))
+    }
+
+    @Test
+    fun formatReleaseDate_convertsUtcTimestampToShanghaiDate() {
+        assertEquals("2026.11.30", formatReleaseDate("2026-11-29T22:47:00Z"))
+    }
+
+    @Test
+    fun formatReleaseDate_returnsEmptyForInvalidOrMissingDate() {
+        assertEquals("", formatReleaseDate(""))
+        assertEquals("", formatReleaseDate("pre-merge-upstream-b240c97"))
     }
 
     // ---- splitVersion ----

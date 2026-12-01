@@ -16,12 +16,6 @@ class RootPathResolver @Inject constructor(
 ) {
     private companion object {
         const val RESOLVE_TIMEOUT_MS = 8_000L
-        const val CACHE_LIMIT = 128
-    }
-
-    private val cache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) =
-            size > CACHE_LIMIT
     }
 
     /** 解析失败返回 null（调用方按 DENY 处理，不放行）。 */
@@ -30,12 +24,7 @@ class RootPathResolver @Inject constructor(
         if (raw.isEmpty()) return null
         val absolute = if (raw.startsWith("/")) raw else "/$raw"
 
-        synchronized(cache) { cache[absolute] }?.let { return it }
-
-        resolveExact(absolute)?.let { resolved ->
-            synchronized(cache) { cache[absolute] = resolved }
-            return resolved
-        }
+        resolveExact(absolute)?.let { resolved -> return resolved }
 
         // 目标可能还不存在（准备新建）：解析父目录再拼回名字。
         val parent = absolute.substringBeforeLast('/', "")
@@ -43,7 +32,6 @@ class RootPathResolver @Inject constructor(
         if (parent.isEmpty() || name.isEmpty()) return null
         val resolvedParent = resolveExact(parent.ifEmpty { "/" }) ?: return null
         val combined = if (resolvedParent == "/") "/$name" else "$resolvedParent/$name"
-        synchronized(cache) { cache[absolute] = combined }
         return combined
     }
 
@@ -78,7 +66,4 @@ class RootPathResolver @Inject constructor(
         return path
     }
 
-    fun clearCache() {
-        synchronized(cache) { cache.clear() }
-    }
 }

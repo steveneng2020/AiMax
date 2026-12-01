@@ -1,9 +1,6 @@
 package com.nox.feature.agent.domain.root
 
-/**
- * root 通道的操作类型。授权按「realpath + 操作」为粒度记忆，
- * 因为「允许写」和「允许删」的风险不同，不能共用一条授权。
- */
+/** root 通道的路径操作类型，用于本次策略与确认展示。 */
 enum class RootOp(val label: String) {
     READ("read"),
     WRITE("write"),
@@ -16,12 +13,17 @@ enum class RootOp(val label: String) {
 }
 
 /** 一次 root 调用解析出的目标：规范化后的绝对路径 + 操作类型。 */
-data class RootTarget(val realPath: String, val op: RootOp)
+data class RootTarget(val realPath: String, val op: RootOp, val sourcePath: String? = null)
 
 /** 策略判定结果。DENY 优先于一切授权记录，无法被「始终允许」覆盖。 */
 sealed interface RootVerdict {
-    data class Allow(val reason: String) : RootVerdict
-    data class Ask(val targets: List<RootTarget>, val reason: String) : RootVerdict
+    data class Allow(val reason: String, val targets: List<RootTarget> = emptyList()) : RootVerdict
+    data class Ask(
+        val targets: List<RootTarget>,
+        val reason: String,
+        /** 即使用户启用了跳过确认，此类操作仍必须逐次确认。 */
+        val mandatoryConfirmation: Boolean = false
+    ) : RootVerdict
     data class Deny(val reason: String) : RootVerdict
 }
 
@@ -29,12 +31,6 @@ sealed interface RootVerdict {
 enum class RootApprovalChoice {
     /** 仅本次。 */
     ONCE,
-
-    /** 本次会话内对同一路径同一操作不再询问。 */
-    SESSION,
-
-    /** 永久记录该路径该操作。 */
-    ALWAYS,
 
     /** 拒绝本次执行。 */
     DENY
@@ -49,11 +45,6 @@ data class PendingRootApproval(
     val reason: String,
     /** 选「始终允许」时实际写入授权表的范围：目录（覆盖写与删），或单个路径。 */
     val grantScope: String? = null,
-    /**
-     * true 表示这是「是否允许使用 root」的一次性风险告知，不是某条具体命令的确认。
-     * UI 据此只给「拒绝 / 同意」，并在同意后不再逐条询问。
-     */
-    val isConsentRequest: Boolean = false
 )
 
 /** su 执行结果。 */

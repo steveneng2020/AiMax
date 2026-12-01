@@ -37,9 +37,9 @@ class RootShellTool @Inject constructor(
     override val name = "Root"
 
     override val description =
-        "以 root 身份在宿主 Android 上执行单条命令。只读命令（ls/cat/getprop/ps 等）直接执行；" +
-            "写共享目录 /storage/emulated/0 会弹窗要求用户确认；/ 与 /system、/vendor、/boot 等系统区" +
-            "只允许读取，任何写入都会被拒绝。不支持管道、重定向、&& 串联与命令替换，需要多步请拆成多次调用。"
+        "以 root 身份在宿主 Android 上执行受控的单条命令。Root 默认关闭，启用后仍默认每次调用都需确认；" +
+            "访问其他应用私有数据必须单独开启；系统关键目录写入、重挂载、shell/解释器与未知命令会硬拦截。" +
+            "只接受明确路径的已知命令，不支持管道、重定向、命令替换或串联。"
 
     override val permissionPolicy = ToolPermissionPolicy.ASK
     override val capabilities = setOf(ToolCapability.EXECUTE_COMMANDS)

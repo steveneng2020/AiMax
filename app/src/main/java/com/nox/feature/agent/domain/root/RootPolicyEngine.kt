@@ -85,10 +85,10 @@ class RootPolicyEngine @Inject constructor() {
             )
         }
         if (program == "logcat" && args.any {
-                it == "-f" || it.startsWith("-f=") || it == "--file" || it.startsWith("--file=") ||
-                    it == "-r" || it.startsWith("-r=") ||
+                it.startsWith("-f") || it == "--file" || it.startsWith("--file=") ||
+                    it.startsWith("-r") ||
                     it == "--rotate-kbytes" || it.startsWith("--rotate-kbytes=") ||
-                    it == "-n" || it.startsWith("-n=") || it == "--size" || it.startsWith("--size=")
+                    it.startsWith("-n") || it == "--size" || it.startsWith("--size=")
             }) {
             return RootVerdict.Deny("Root logcat 不允许将日志写入文件")
         }

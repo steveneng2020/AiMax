@@ -29,8 +29,9 @@ class ReleaseMetadataTests(unittest.TestCase):
         checker = load("check_release_metadata")
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         entries = checker.entries(text)
-        self.assertEqual("v1.0.7", entries[0][0])
-        self.assertEqual("2026-11-30", str(entries[0][1]))
+        self.assertEqual("v1.0.8", entries[0][0])
+        self.assertEqual("2026-12-01", str(entries[0][1]))
+        self.assertEqual("2026-11-30", str(dict(entries)["v1.0.7"]))
         self.assertEqual("2026-11-23", str(dict(entries)["v1.0.1"]))
 
     def test_historical_dates_do_not_move_when_code_commits_change(self):

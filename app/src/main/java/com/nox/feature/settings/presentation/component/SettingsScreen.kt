@@ -1,6 +1,7 @@
 package com.nox.feature.settings.presentation.component
 
 import com.nox.feature.settings.presentation.AccessibilityGuardViewModel
+import com.nox.feature.settings.presentation.LegacyMigrationViewModel
 import com.nox.feature.settings.presentation.RolesViewModel
 import android.content.Intent
 import android.net.Uri
@@ -201,6 +202,7 @@ internal enum class SettingsSection(@param:StringRes val titleRes: Int) {
     BackgroundRun(R.string.settings_category_background),
     RemoteServers(R.string.settings_remote_servers),
     Storage(R.string.settings_storage),
+    LegacyMigration(R.string.legacy_migration_title),
     SessionManagement(R.string.settings_session_management),
     SessionDetail(R.string.settings_session_detail),
     TokenStats(R.string.settings_token_stats_title),
@@ -1840,6 +1842,31 @@ fun SettingsScreen(
                 SettingsSection.SubAgentEditor -> {} // 已在上方 early return 处理
                 SettingsSection.RemoteServers -> {} // 已在上方 early return 处理
                 SettingsSection.Backup -> {} // 已在上方 early return 处理
+                SettingsSection.LegacyMigration -> {
+                    val migrationViewModel: LegacyMigrationViewModel =
+                        androidx.hilt.navigation.compose.hiltViewModel()
+                    val migrationState by migrationViewModel.state.collectAsStateWithLifecycle()
+                    var showMigrationConfirm by remember { mutableStateOf(false) }
+
+                    // 进页时只做只读检查，不自动迁移。
+                    LaunchedEffect(Unit) { migrationViewModel.inspect() }
+
+                    LegacyMigrationSection(
+                        state = migrationState,
+                        onInspect = migrationViewModel::inspect,
+                        onMigrate = { showMigrationConfirm = true },
+                        onDismissResult = migrationViewModel::dismissLastResult
+                    )
+                    if (showMigrationConfirm) {
+                        LegacyMigrationConfirmDialog(
+                            onConfirm = {
+                                showMigrationConfirm = false
+                                migrationViewModel.migrate()
+                            },
+                            onDismiss = { showMigrationConfirm = false }
+                        )
+                    }
+                }
                 SettingsSection.About -> {
                     // 进入关于页即拉一次更新日志；失败保持空列表，不打断页面。
                     LaunchedEffect(Unit) { viewModel.loadReleaseNotes() }
@@ -2691,6 +2718,12 @@ internal fun SettingsMenu(
                 icon = FeatherIcons.PieChart,
                 title = stringResource(SettingsSection.Storage.titleRes),
                 onClick = { onOpen(SettingsSection.Storage) }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = FeatherIcons.RefreshCw,
+                title = stringResource(SettingsSection.LegacyMigration.titleRes),
+                onClick = { onOpen(SettingsSection.LegacyMigration) }
             )
             SettingsDivider()
             SettingsRow(

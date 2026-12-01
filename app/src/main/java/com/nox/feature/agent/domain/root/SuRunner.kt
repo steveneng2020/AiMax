@@ -95,6 +95,24 @@ class SuRunner @Inject constructor() {
         return (listOfNotNull(cachedSuPath) + KNOWN_SU_PATHS + pathCandidates).distinct()
     }
 
+    /**
+     * 通过 `su -c "sh -s"` 执行从 stdin 读入的脚本。
+     *
+     * 迁移需要几十步 shell 操作，无法用单条白名单命令表达；脚本内容由 App 生成，
+     * 不拼接任何外部输入，因此不需要经过 [RootTokenizer]。
+     */
+    suspend fun runScript(suPath: String, script: String, timeoutMs: Long): RootExecResult = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (cachedSuPath != suPath) return@withContext RootExecResult("su 探测状态已变化，拒绝执行", -1)
+            val identity = runAt(suPath, listOf("id", "-u"), PROBE_TIMEOUT_MS)
+            if (identity.exitCode != 0 || identity.output.trim() != "0" || identity.timedOut) {
+                cachedSuPath = null
+                return@withContext RootExecResult("su 实际 UID 不再是 0，拒绝执行", -1)
+            }
+            runScriptAt(suPath, script, timeoutMs)
+        }
+    }
+
     private fun runAt(suPath: String, argv: List<String>, timeoutMs: Long): RootExecResult {
         if (argv.isEmpty()) return RootExecResult("命令为空", -1)
         // Do not inherit su-manager/app PATH for command lookup: a writable PATH entry could
@@ -102,33 +120,57 @@ class SuRunner @Inject constructor() {
         val shellCommand = "PATH=/system/bin:/system/xbin exec " +
             argv.joinToString(" ") { RootTokenizer.quote(it) }
         val invocation = listOf(suPath, "-c", shellCommand)
+        return execute(invocation, timeoutMs)
+    }
+
+    /** 脚本走 stdin，不经 shell 命令行参数，避免长度上限与转义问题。 */
+    private fun runScriptAt(suPath: String, script: String, timeoutMs: Long): RootExecResult {
+        val invocation = listOf(suPath, "-c", "PATH=/system/bin:/system/xbin sh -s")
         var process: Process? = null
         return try {
             process = ProcessBuilder(invocation).redirectErrorStream(true).start()
-            val builder = StringBuilder()
-            val activeProcess = process
-            val reader = Thread {
-                runCatching {
-                    activeProcess.inputStream.bufferedReader().useLines { lines ->
-                        lines.forEach { line ->
-                            if (builder.length < MAX_OUTPUT_CHARS) builder.append(line).append('\n')
-                        }
-                    }
-                }
-            }
-            reader.start()
-            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!finished) process.destroyForcibly()
-            reader.join(2_000)
-            RootExecResult(
-                output = builder.toString().trimEnd(),
-                exitCode = if (finished) process.exitValue() else -1,
-                timedOut = !finished
-            )
+            process.outputStream.bufferedWriter().use { it.write(script) }
+            val output = readOutput(process, timeoutMs)
+            output
         } catch (e: Exception) {
             RootExecResult(e.message ?: "执行失败", -1)
         } finally {
             process?.destroy()
         }
+    }
+
+    private fun execute(invocation: List<String>, timeoutMs: Long): RootExecResult {
+        var process: Process? = null
+        return try {
+            process = ProcessBuilder(invocation).redirectErrorStream(true).start()
+            readOutput(process, timeoutMs)
+        } catch (e: Exception) {
+            RootExecResult(e.message ?: "执行失败", -1)
+        } finally {
+            process?.destroy()
+        }
+    }
+
+    private fun readOutput(process: Process, timeoutMs: Long): RootExecResult {
+        val builder = StringBuilder()
+        val activeProcess = process
+        val reader = Thread {
+            runCatching {
+                activeProcess.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        if (builder.length < MAX_OUTPUT_CHARS) builder.append(line).append('\n')
+                    }
+                }
+            }
+        }
+        reader.start()
+        val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+        if (!finished) process.destroyForcibly()
+        reader.join(2_000)
+        return RootExecResult(
+            output = builder.toString().trimEnd(),
+            exitCode = if (finished) process.exitValue() else -1,
+            timedOut = !finished
+        )
     }
 }

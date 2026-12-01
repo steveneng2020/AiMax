@@ -28,6 +28,14 @@ interface ChatSessionDao {
     @Query("UPDATE chat_sessions SET workspacePath = :targetWorkspacePath WHERE parentId IN (:parentIds) AND backendInstanceId IS NULL AND workspaceId IS NULL")
     suspend fun updateWorkspacePathByParents(parentIds: List<String>, targetWorkspacePath: String): Int
 
+    /** 把存储层记录的前缀整体替换：仅用于旧包数据迁移后修正旧工作目录。 */
+    @Query("UPDATE chat_sessions SET workspacePath = :target WHERE workspacePath = :source")
+    suspend fun replaceWorkspacePath(source: String, target: String): Int
+
+    /** 按前缀批量改：旧路径下的会话（含子目录）一次改完。 */
+    @Query("UPDATE chat_sessions SET workspacePath = :target || substr(workspacePath, length(:source) + 1) WHERE workspacePath = :source OR workspacePath LIKE :source || '/%'")
+    suspend fun rewriteWorkspacePathPrefix(source: String, target: String): Int
+
     /** 跨工作区迁移根会话及其派生子代理会话，保证父子归属在同一事务内同步切换。 */
     @Transaction
     suspend fun moveSessionsToWorkspace(sessionIds: List<String>, targetWorkspacePath: String): Int {

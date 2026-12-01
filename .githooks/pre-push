@@ -56,7 +56,9 @@ fi
 
 while IFS= read -r tip; do
   [ -n "$tip" ] || continue
-  if ! python3 scripts/run_quality_gate.py --ci --tree "$tip" >/tmp/prepush-quality.log 2>&1; then
+  gate_python="${WORKFLOW_GATE_PYTHON:-$HOME/.aigo-build/.venv-gate/bin/python}"
+  [ -x "$gate_python" ] || gate_python=python3
+  if ! "$gate_python" scripts/run_quality_gate.py --ci --tree "$tip" >/tmp/prepush-quality.log 2>&1; then
     red "quality gate failed for pushed tree $tip:"
     cat /tmp/prepush-quality.log
     exit 1

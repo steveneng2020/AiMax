@@ -1,0 +1,77 @@
+package com.nox.feature.settings.domain.migration
+
+/**
+ * 旧包（改名前的 `com.aigo`）到新包（`com.aimax`）的一次性数据迁移。
+ *
+ * 为什么要它：改名时 `applicationId` 变了，Android 把新包当成另一个应用，旧的
+ * `/data/user/0/com.aigo/` 不会自动被新包看到。用户在旧包里积累的会话、供应商、
+ * 插件、技能、记忆、工作区与全部设置都在那里，不迁就成了空应用。
+ *
+ * 边界：
+ * - 只复制数据目录，不复制 `cache/`、`code_cache/`、`lib/`、`app_*` 等系统托管目录。
+ * - 复制前先把新包已生成的空数据挪到一边，避免「新旧混在一起」的半成品状态。
+ * - 迁移依赖宿主 root（旧包目录属于别的 uid，普通应用读不到）。没有 root 就明确拒绝，
+ *   不做「部分迁移」——半成品比没迁更难排查。
+ */
+object LegacyMigrationContract {
+    /** 改名前的包名。旧的安装包、旧的数据目录都用它。 */
+    const val LEGACY_PACKAGE = "com.aigo"
+
+    /** 旧包数据根目录（root 视角）。 */
+    const val LEGACY_DATA_DIR = "/data/user/0/com.aigo"
+
+    /** 旧版本的宿主工作目录，迁移时整体改名为 [LEGACY_WORK_DIR_TARGET]。 */
+    const val LEGACY_WORK_DIR = "/storage/emulated/0/Download/AiGo/AiGo开发"
+
+    /** 改名后的工作目录。父目录 `AiGo` 保持不变，以便同处放其他项目。 */
+    const val LEGACY_WORK_DIR_TARGET = "/storage/emulated/0/Download/AiGo/AiMax开发"
+
+    /** 需要整目录复制的项（相对数据根）。 */
+    val COPY_DIRS = listOf(
+        "databases",
+        "shared_prefs",
+        "files",
+        "no_backup",
+        "app_webview",
+        "app_textures",
+    )
+
+    /**
+     * 迁移前从新包目录移走的项：这些是新包首启生成的空数据，留着会和旧数据混在一起。
+     * 只移不删，失败时还能退回。
+     */
+    val STALE_DIRS = listOf("databases", "shared_prefs", "files", "no_backup")
+
+    /** 迁移结果状态。 */
+    enum class Stage { Idle, Checking, Ready, Running, Verifying, Done, Failed }
+
+    /** 检查阶段拿到的旧包信息。 */
+    data class LegacySnapshot(
+        val packageName: String = LEGACY_PACKAGE,
+        val installed: Boolean = false,
+        val versionName: String? = null,
+        val versionCode: Long = 0L,
+        val dataBytes: Long = 0L,
+        val databaseBytes: Long = 0L,
+        val sessionCount: Int = -1,
+        val providerCount: Int = -1,
+        val workDirExists: Boolean = false,
+        val workDirTargetExists: Boolean = false,
+        /** 旧包 schema 版本；读不到时为 -1（迁移前会用新包 schema 对比）。 */
+        val schemaVersion: Int = -1,
+    )
+
+    /** 迁移后逐项核对的结果。 */
+    data class VerifyReport(
+        val sessions: Int = 0,
+        val providers: Int = 0,
+        val plugins: Int = 0,
+        val skills: Int = 0,
+        /** 迁移后的库 schema；首次启动由 Room 升到当前版本。 */
+        val schemaVersion: Int = -1,
+        val workDirRenamed: Boolean = false,
+        val problems: List<String> = emptyList(),
+    ) {
+        val ok: Boolean get() = problems.isEmpty()
+    }
+}

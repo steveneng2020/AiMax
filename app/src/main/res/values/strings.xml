@@ -230,6 +230,21 @@
 
     <!-- 存储空间页 -->
     <string name="settings_storage">存储空间</string>
+    <string name="legacy_migration_title">迁移旧版数据</string>
+    <string name="legacy_migration_desc">从改名前的 com.aigo 迁移全部数据到当前应用：会话、供应商与模型、MCP、插件、技能、记忆、设置与工作区记录。迁移需要宿主 Root；会先清空当前空数据并保留一份备份。</string>
+    <string name="legacy_migration_legacy_package">旧包</string>
+    <string name="legacy_migration_installed">已安装</string>
+    <string name="legacy_migration_missing">未检测到</string>
+    <string name="legacy_migration_sessions">会话数</string>
+    <string name="legacy_migration_providers">供应商数</string>
+    <string name="legacy_migration_size">旧包数据大小</string>
+    <string name="legacy_migration_workdir">旧工作目录</string>
+    <string name="legacy_migration_workdir_missing">不存在</string>
+    <string name="legacy_migration_recheck">重新检查</string>
+    <string name="legacy_migration_start">开始迁移</string>
+    <string name="legacy_migration_confirm_title">确认迁移旧版数据？</string>
+    <string name="legacy_migration_confirm_body">将停止旧包与新包进程，把 com.aigo 的数据复制到 com.aimax，并把 Download/AiGo/AiGo开发 改名为 Download/AiGo/AiMax开发。当前新包的空数据会移入 backup 目录保留。迁移完成后需要彻底退出并重新打开应用。</string>
+    <string name="legacy_migration_confirm_action">开始迁移</string>
     <string name="settings_session_management">会话管理</string>
     <string name="settings_session_detail">会话内容</string>
     <string name="storage_refresh">重新统计</string>

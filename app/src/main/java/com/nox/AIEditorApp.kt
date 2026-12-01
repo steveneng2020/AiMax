@@ -268,6 +268,10 @@ class AIEditorApp : Application(), Configuration.Provider {
     @Inject
     lateinit var pluginManager: com.nox.feature.plugin.domain.PluginManager
 
+    /** 旧包数据迁移收尾：迁移脚本会杀掉本进程，下次启动时补完路径重写与结果上报。 */
+    @Inject
+    lateinit var legacyMigrationFinalizer: com.nox.feature.settings.domain.migration.LegacyMigrationFinalizer
+
     /** 长驻作用域：持续把持久化的日志等级同步到 FileLogger。 */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -303,6 +307,11 @@ class AIEditorApp : Application(), Configuration.Provider {
             return
         }
         super.onCreate()
+        // 迁移收尾必须在其他组件读库之前完成：它要改 chat_sessions.workspacePath。
+        appScope.launch {
+            runCatching { legacyMigrationFinalizer.finalizeIfNeeded() }
+                .onFailure { FileLogger.w(TAG, "迁移收尾失败：${it.message}") }
+        }
         registerForegroundTracking()
         logDeviceInfo()
         // 补记 Java 未捕获异常处理器覆盖不到的异常退出（native 崩溃 / ANR / 低内存被杀 / 被信号杀死）。

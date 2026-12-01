@@ -230,6 +230,21 @@
 
     <!-- Storage page -->
     <string name="settings_storage">Storage</string>
+    <string name="legacy_migration_title">Migrate legacy data</string>
+    <string name="legacy_migration_desc">Move everything from the pre-rename com.aigo package into this app: chats, providers and models, MCP servers, plugins, skills, memories, settings and workspace records. Requires host root; existing empty data is backed up first.</string>
+    <string name="legacy_migration_legacy_package">Legacy package</string>
+    <string name="legacy_migration_installed">Installed</string>
+    <string name="legacy_migration_missing">Not found</string>
+    <string name="legacy_migration_sessions">Chats</string>
+    <string name="legacy_migration_providers">Providers</string>
+    <string name="legacy_migration_size">Legacy data size</string>
+    <string name="legacy_migration_workdir">Legacy workspace folder</string>
+    <string name="legacy_migration_workdir_missing">Missing</string>
+    <string name="legacy_migration_recheck">Check again</string>
+    <string name="legacy_migration_start">Start migration</string>
+    <string name="legacy_migration_confirm_title">Migrate legacy data now?</string>
+    <string name="legacy_migration_confirm_body">This stops both packages, copies com.aigo data into com.aimax, and renames Download/AiGo/AiGo开发 to Download/AiGo/AiMax开发. Current empty data is kept in a backup folder. Fully quit and reopen the app afterwards.</string>
+    <string name="legacy_migration_confirm_action">Migrate</string>
     <string name="settings_session_management">Session Management</string>
     <string name="settings_session_detail">Session Messages</string>
     <string name="storage_refresh">Rescan</string>

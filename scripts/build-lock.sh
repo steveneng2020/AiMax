@@ -12,7 +12,7 @@
 #
 #   所以把约束做成技术强制：拿不到锁就不许跑，并在拒绝时告诉你是谁在占着。
 #
-# 用法（在 aigo 的 build / test / apk / push 里调用）：
+# 用法（在 aimax 的 build / test / apk / push 里调用）：
 #   sh scripts/build-lock.sh acquire "<描述>"   # 拿锁，失败则退出码 1
 #   sh scripts/build-lock.sh release            # 放锁
 #   sh scripts/build-lock.sh status             # 查看谁在占
@@ -22,7 +22,7 @@
 
 set -u
 
-LOCK="${AIGO_BUILD_LOCK:-/tmp/aigo-build.lock}"
+LOCK="${AIMAX_BUILD_LOCK:-/tmp/aimax-build.lock}"
 # 锁的最长存活时间。构建本身 6~12 分钟，单测 9 分钟，推送含单测可达 15 分钟，
 # 取 30 分钟：正常的都在这之内结束，超过基本可以判定是僵尸锁。
 STALE_SEC=1800
@@ -68,7 +68,7 @@ case "${1:-}" in
     # 关键：本脚本执行完就退出，若记 $$，下一毫秒 kill -0 就失败，
     # 锁立刻变成"僵尸"，等于没有互斥——这是初版的实际缺陷，
     # acquire 之后马上 status 会显示「无构建在跑」。
-    # 正确做法是记调用方（aigo 进程），它会一直活到构建结束。
+    # 正确做法是记调用方（aimax 进程），它会一直活到构建结束。
     owner=${PPID:-$$}
     printf '%s|%s|%s\n' "$owner" "$now" "$desc" > "$LOCK"
     echo "已获取构建锁（持有者 pid ${owner}，${desc}）"
@@ -141,7 +141,7 @@ case "${1:-}" in
     echo "无构建在跑"
     n=$(ps -ef 2>/dev/null | grep -c "[j]ava.*[G]radleWrapperMain" || true)
     if [ "${n:-0}" -gt 0 ]; then
-      echo "⚠ 但检测到 ${n} 个 Gradle 进程（无锁，可能来自绕过 aigo 的命令）"
+      echo "⚠ 但检测到 ${n} 个 Gradle 进程（无锁，可能来自绕过 aimax 的命令）"
       ps -ef 2>/dev/null | grep "[j]ava.*[G]radleWrapperMain" | awk '{print "  pid " $2}' | head -5
     fi
     ;;

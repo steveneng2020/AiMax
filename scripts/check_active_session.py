@@ -2,7 +2,7 @@
 """装包前检查：有没有正在跑的会话会被 force-stop 杀掉。
 
 为什么需要：
-  2026-11-27 为了验证新包，直接 `am force-stop com.aigo` 再 `pm install -r`，
+  2026-11-27 为了验证新包，直接 `am force-stop com.aimax` 再 `pm install -r`，
   用户正在排队的会话（含未提交输入、进行中的工具调用）全部丢失。
   用户明确表示「不用恢复，但要避免」——所以这道检查的作用是「提醒先看再动手」。
 
@@ -99,11 +99,11 @@ def query_active(db_path):
 
 
 def device_running():
-    """设备上 com.aigo 是否还在跑。容器内没有 adb，靠 Root 通道不可用，
+    """设备上 com.aimax 是否还在跑。容器内没有 adb，靠 Root 通道不可用，
     所以这里只用文件系统的进程可见性兜底；判断不出就返回 None。"""
     try:
         out = subprocess.run(
-            ["sh", "-c", "ps -ef 2>/dev/null | grep -c '[c]om.aigo'"],
+            ["sh", "-c", "ps -ef 2>/dev/null | grep -c '[c]om.aimax'"],
             capture_output=True, text=True, timeout=5,
         )
         return int(out.stdout.strip() or 0) > 0
@@ -127,11 +127,11 @@ def main() -> int:
             print(f"[提示] 数据库读不了（{type(e).__name__}），无法判断。")
             print()
             print("  要拿到可用副本，先停 App 再拷（含 -wal/-shm 才是完整库）：")
-            print("    Root: am force-stop com.aigo")
-            print("    Root: cp /data/data/com.aigo/databases/nox_agent_db "
+            print("    Root: am force-stop com.aimax")
+            print("    Root: cp /data/data/com.aimax/databases/nox_agent_db "
                   "/data/local/tmp/db_latest.db")
             print("    Root: cp /data/local/tmp/db_latest.db "
-                  "/storage/emulated/0/Download/AiGo/AiGo开发/.nox/db_latest.db")
+                  "/storage/emulated/0/Download/AiMax/AiMax开发/.nox/db_latest.db")
             print()
             print("  但这一步本身就会杀掉 App。所以装包前先问用户：")
             print("  「现在有正在跑的任务吗？装包会重启应用。」")

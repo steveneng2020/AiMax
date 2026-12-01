@@ -175,7 +175,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.aigo"
+        applicationId = "com.aimax"
         minSdk = 26
         // 仍锁 targetSdk 28，但阻塞项已不是 PRoot：proot 全套改由 jniLibs 装到 nativeLibraryDir
         // （见 sourceSets 与 packaging.jniLibs 注释），W^X 不再挡容器启动。升级前待解决：
@@ -259,11 +259,11 @@ android {
     }
 
     buildTypes {
-        // debug 不加包名后缀：与 release 同为 com.aigo，可直接覆盖安装，数据与容器 rootfs 全部保留。
+        // debug 不加包名后缀：与 release 同为 com.aimax，可直接覆盖安装，数据与容器 rootfs 全部保留。
         //
         // 上游原本给 debug 加 .debug 后缀，目的是让 IDE 的调试包不覆盖已装的正式版。
         // 但本项目由 root 用户自建自用，覆盖安装本就是想要的行为，加后缀反而带来三个实际问题：
-        //   1. 同机出现两个应用（com.aigo 与 com.aigo.debug），桌面看着像装了两份；
+        //   1. 同机出现两个应用（com.aimax 与 com.aimax.debug），桌面看着像装了两份；
         //   2. debug 变体私有目录不同，之前解压的容器 rootfs、工作区项目全部"消失"；
         //   3. debug 包 debuggable=true，Android 15+ 会弹 16 KB 页对齐兼容性警告。
         // 因此统一为同一包名。签名若与已装包不同，安装时会提示签名冲突，需先卸载一次。

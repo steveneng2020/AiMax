@@ -26,7 +26,7 @@ def main() -> int:
         print(result.stdout.strip())
         return 0
 
-    fd, index_path = tempfile.mkstemp(prefix="aigo-index-")
+    fd, index_path = tempfile.mkstemp(prefix="aimax-index-")
     os.close(fd)
     env = os.environ.copy()
     env["GIT_INDEX_FILE"] = index_path

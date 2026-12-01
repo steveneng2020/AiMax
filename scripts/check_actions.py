@@ -75,8 +75,8 @@ def summarize(runs):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--sha', required=True)
-    ap.add_argument('--repo', default='steveneng2020/AiGo')
-    ap.add_argument('--main-dir', default='/root/.aigo-build')
+    ap.add_argument('--repo', default='steveneng2020/AiMax')
+    ap.add_argument('--main-dir', default='/root/.aimax-build')
     ap.add_argument('--wait', type=int, default=0,
                     help='最多等待多少分钟直到全部结束（0=只查一次）')
     ap.add_argument('--json', action='store_true')

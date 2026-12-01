@@ -9,7 +9,7 @@
   但副本会漂移。2026-11-27 实测：docs/铁律/CLAUDE.md 落后主副本 145 行，
   如果有人（包括 AI）打开那份照做，会拿到过期规则。
 
-  现在 sync-rules-doc.sh 在 aigo push 时自动同步，但如果改了 CLAUDE.md
+  现在 sync-rules-doc.sh 在 aimax push 时自动同步，但如果改了 CLAUDE.md
   却没 push，副本就是旧的——所以需要这个检查把窗口期暴露出来。
 
 检查对象（三份副本，同一批源）：
@@ -39,25 +39,25 @@ REPO_SKILLS = ROOT / "docs" / "skills"
 SKILLS = pathlib.Path.home() / ".nox" / "skills"
 
 SKILL_NAMES = [
-    "aigo-dev-workflow",
-    "aigo-build-verify",
-    "aigo-release",
-    "aigo-upstream-sync",
-    "aigo-branding",
+    "aimax-dev-workflow",
+    "aimax-build-verify",
+    "aimax-release",
+    "aimax-upstream-sync",
+    "aimax-branding",
 ]
 
 # 技能 → 宿主中文文档名（与 sync-rules-doc.sh 保持一致）
 SKILL_TO_DOC = {
-    "aigo-dev-workflow": "AiGo开发流程",
-    "aigo-build-verify": "构建与验证",
-    "aigo-release": "发版流程",
-    "aigo-upstream-sync": "上游同步",
-    "aigo-branding": "品牌改名",
+    "aimax-dev-workflow": "AiMax开发流程",
+    "aimax-build-verify": "构建与验证",
+    "aimax-release": "发版流程",
+    "aimax-upstream-sync": "上游同步",
+    "aimax-branding": "品牌改名",
 }
 
 # 需要同步的脚本（与 sync-rules-doc.sh 保持一致）
 SCRIPTS = [
-    "aigo", "aigo-gate.sh", "build-lock.sh", "watch.sh",
+    "aimax", "aimax-gate.sh", "build-lock.sh", "watch.sh",
     "check_ui_tokens.py", "check_changelog_ready.py", "check_changelog_date.py",
     "check_no_parallel_build.sh", "check_room_nullable_default.py",
     "select_tests.py", "gen-readme-highlights.py",
@@ -66,7 +66,7 @@ SCRIPTS = [
     "check_release_metadata.py", "check_gate_contract.py", "check_pushed_apk.py",
     "check_changelog_claims.py", "check_duplicate_mechanism.py", "push_ref_paths.py",
     "run_quality_gate.py", "snapshot_tree.py", "install-hooks.sh",
-    "aigo-verify",
+    "aimax-verify",
 ]
 
 

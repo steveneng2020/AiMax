@@ -99,7 +99,7 @@ def parse(md: str):
     for raw in md.splitlines():
         line = raw.rstrip()
         # Inline source-evidence comments are machine metadata; never show them in the changelog.
-        line = re.sub(r"<!--\s*aigo-evidence:[A-Za-z_][A-Za-z0-9_.]*\s*-->", "", line)
+        line = re.sub(r"<!--\s*aimax-evidence:[A-Za-z_][A-Za-z0-9_.]*\s*-->", "", line)
 
         if "<!--" in line:
             in_comment = True

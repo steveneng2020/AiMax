@@ -1,17 +1,17 @@
 // 「下载 APK」直链端点：302 到最新正式版 Release 的 arm64 或 universal APK。
 //
 // 资产命名由 .github/workflows/android-release.yml 的 Rename 步骤决定，形如：
-//   AiGo-<abi>-<versionName>-<summary>.apk
+//   AiMax-<abi>-<versionName>-<summary>.apk
 // 其中 versionName 带构建日期与 commit hash（如 1.0.0-dev+350da83.20261121），
 // summary 是提交标题 ASCII 化后的片段 —— 两者都无法在客户端这里预拼，
 // 所以必须从 Release 页面的资产列表里读出真实文件名。
-const REPO = 'steveneng2020/AiGo'
+const REPO = 'steveneng2020/AiMax'
 const LATEST_PAGE = `https://github.com/${REPO}/releases/latest`
 
 // 国内直连 GitHub 下载资产常常龟速，默认套一层 gh-proxy 镜像；
 // 镜像探测不通（下线/故障）时退回 GitHub 原链。
 const MIRROR_PREFIX = 'https://v6.gh-proxy.org/'
-const UA = 'aigo-docs-download'
+const UA = 'aimax-docs-download'
 // 单次外部请求上限，避免跨境慢链路把函数拖到平台超时。
 const TIMEOUT_MS = 5000
 
@@ -37,7 +37,7 @@ async function reachable(url) {
 function pickAssetPath(html, tag) {
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const pattern = new RegExp(
-    `/releases/download/${escaped}/(AiGo-[^"'\\s<>]+\\.apk)`,
+    `/releases/download/${escaped}/(AiMax-[^"'\\s<>]+\\.apk)`,
     'g'
   )
   const names = new Set()
@@ -47,7 +47,7 @@ function pickAssetPath(html, tag) {
   const prefer = (prefix) =>
     [...names].find((n) => n.startsWith(prefix) && !n.includes('mapping'))
 
-  return prefer('AiGo-arm64-') || prefer('AiGo-universal-') || null
+  return prefer('AiMax-arm64-') || prefer('AiMax-universal-') || null
 }
 
 async function resolveApkUrl() {

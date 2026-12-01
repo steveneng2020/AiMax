@@ -1,17 +1,17 @@
 ---
-name: aigo-dev-workflow
-description: AiGo 完整开发流程：开工准备、需求确认、改码、门禁、出包、真机验收、敏感信息检查、提交推送、发版、上游同步。含每步判定标准、失败处理与本项目踩过的坑。开始任何 AiGo 开发任务前先读这一篇。
+name: aimax-dev-workflow
+description: AiMax 完整开发流程：开工准备、需求确认、改码、门禁、出包、真机验收、敏感信息检查、提交推送、发版、上游同步。含每步判定标准、失败处理与本项目踩过的坑。开始任何 AiMax 开发任务前先读这一篇。
 ---
 
-# AiGo 开发全流程
+# AiMax 开发全流程
 
 本项目的硬约束（铁律）写在仓库根 `CLAUDE.md`，本文只讲**怎么把事做成**。
 
 ## 零、开工前 30 秒确认
 
 ```bash
-aigo status                      # 主副本在不在、分支、改动数
-cd /root/.aigo-build && git fetch upstream -q
+aimax status                      # 主副本在不在、分支、改动数
+cd /root/.aimax-build && git fetch upstream -q
 git log --oneline HEAD..upstream/main | head   # 上游有没有新提交
 git status --short               # 干不干净（有脏改动先弄清是什么）
 ```
@@ -26,7 +26,7 @@ ps -ef | grep "[j]ava.*gradle"    # 有输出 = 正在构建
 （命令行里含这个字符串），2026-11-26 曾因此误判「构建在跑」并空等 20 分钟。
 方括号 `[j]ava` 的写法能让 grep 排除自身。
 
-四条都对再动手。**主副本不存在**就先 `aigo pull`（约 1 分钟）。
+四条都对再动手。**主副本不存在**就先 `aimax pull`（约 1 分钟）。
 
 判断当前状态最快的三个信号：
 
@@ -34,7 +34,7 @@ ps -ef | grep "[j]ava.*gradle"    # 有输出 = 正在构建
 | --- | --- |
 | `git describe --tags --always` | 当前版本号形态（有 tag / 领先 N 个提交 / 无 tag） |
 | `git rev-list --count HEAD` | versionCode 会取的值 |
-| `git tag -l \| grep -E '^(manual-\|tmp-\|test-)'` | 有输出说明 versionName 已被污染，先 `aigo release-check` |
+| `git tag -l \| grep -E '^(manual-\|tmp-\|test-)'` | 有输出说明 versionName 已被污染，先 `aimax release-check` |
 
 **判断版本历史前必须先 `git fetch --tags origin`。** 只看本地 tag 会得出
 「某版本从未发布」的错误结论——2026-11-26 曾据此错误断言 v1.0.3 没发过 Release，
@@ -111,7 +111,7 @@ ps -ef | grep "[j]ava.*gradle"    # 有输出 = 正在构建
 
 ```bash
 curl -sS -H "Authorization: Bearer $TOKEN" \
-  https://api.github.com/repos/steveneng2020/AiGo/releases \
+  https://api.github.com/repos/steveneng2020/AiMax/releases \
   | python3 -c "import json,sys; [print(r['tag_name']) for r in json.load(sys.stdin)]"
 ```
 
@@ -134,15 +134,15 @@ curl -sS -H "Authorization: Bearer $TOKEN" \
 
 | 陷阱 | 表现 | 正确做法 |
 | --- | --- | --- |
-| 批量替换中文用 `\b` 词边界 | `~/.nox` 被改成 `~/.aigo`，容器启动失败 | 替换后 `rg` 复查路径类内容；真实路径/环境变量前缀先占位保护 |
+| 批量替换中文用 `\b` 词边界 | `~/.nox` 被改成 `~/.aimax`，容器启动失败 | 替换后 `rg` 复查路径类内容；真实路径/环境变量前缀先占位保护 |
 | 变体资源覆盖 | 改了 `main` 的 `app_name`，装上还是旧名 | 查 `app/src/debug/res/` 与 `app/src/beta/res/`，它们独立覆盖 |
 | 图标改了但不变 | 自适应图标的 webp 与 XML 引用同时被换，两次抵消 | 只换一处；改完解包 APK 用 `aapt2 dump resources` 核对实际引用 |
 
 ## 三、门禁（提交前，一条命令）
 
 ```bash
-aigo gate          # 7 组共 24 项检查
-aigo gate --fast   # 跳过单元测试
+aimax gate          # 7 组共 24 项检查
+aimax gate --fast   # 跳过单元测试
 ```
 
 检查项会随踩过的坑持续增加，当前覆盖：
@@ -196,14 +196,14 @@ PanelValueFormatTest > 命中率向下取整而不是四舍五入 FAILED
 
 | 场景 | 命令 | 耗时 | 说明 |
 | --- | --- | --- | --- |
-| 日常验证 | `aigo apk` | 2~6 分钟 | debug 包，无需 R8，可覆盖安装 |
-| 要 release 但赶时间 | `aigo fast` | 5~10 分钟 | 跳过 R8，**仅自测** |
+| 日常验证 | `aimax apk` | 2~6 分钟 | debug 包，无需 R8，可覆盖安装 |
+| 要 release 但赶时间 | `aimax fast` | 5~10 分钟 | 跳过 R8，**仅自测** |
 | 正式发版 | CI（见第八节） | 约 13 分钟 | 不要本地出正式包 |
 
 ### 出包命令固定写法
 
 ```bash
-cd /root/.aigo-build && sh gradlew :app:assembleArmsoloDebug \
+cd /root/.aimax-build && sh gradlew :app:assembleArmsoloDebug \
   -PversionCodeOverride=N -PversionNameOverride=1.0.x \
   > /tmp/vcN.log 2>&1
 ```
@@ -247,7 +247,7 @@ print('新文案命中:', d.count('你的新文案'.encode()))"
 
 产物自动复制到 `~/workspace/build-output/`，命名 `<品牌>-<架构>-<versionName>-<摘要>.apk`。
 
-**注意**：`aigo apk` 出的 debug 包 `debuggable=true`，Android 15+ 会弹 16 KB 页对齐兼容性提示。这个提示可以忽略——`libproot*` / `libtermux.so` 是上游预编译产物，不满足 16 KB 对齐，与我们的改动无关。
+**注意**：`aimax apk` 出的 debug 包 `debuggable=true`，Android 15+ 会弹 16 KB 页对齐兼容性提示。这个提示可以忽略——`libproot*` / `libtermux.so` 是上游预编译产物，不满足 16 KB 对齐，与我们的改动无关。
 
 ## 五、自证（AI 自己做，不许推给用户）
 
@@ -259,11 +259,11 @@ print('新文案命中:', d.count('你的新文案'.encode()))"
 
 ```bash
 # 1. 装包：pm install 读不了 FUSE 路径，必须先拷到 /data/local/tmp
-cp ~/workspace/build-output/AiGo-*.apk /data/local/tmp/aigo.apk   # Root
-pm install -r /data/local/tmp/aigo.apk                            # Root
+cp ~/workspace/build-output/AiMax-*.apk /data/local/tmp/aimax.apk   # Root
+pm install -r /data/local/tmp/aimax.apk                            # Root
 
-# 2. 启动（activity 在 com.nox 包名下，applicationId 是 com.aigo）
-am start -n com.aigo/com.nox.MainActivity                          # Root
+# 2. 启动（activity 在 com.nox 包名下，applicationId 是 com.aimax）
+am start -n com.aimax/com.nox.MainActivity                          # Root
 
 # 3. 截图并看图（最可靠，UI 有动画时 uiautomator 会报 could not get idle state）
 screencap -p /data/local/tmp/s.png
@@ -306,7 +306,7 @@ rg -n "ghp_|github_pat_|ghu_|AKIA|BEGIN [A-Z ]*PRIVATE KEY" --glob '!.git' .    
 ## 七、提交
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 git add -A && git commit -m "feat(scope): 一句话说明"
 ```
 
@@ -332,28 +332,28 @@ hint: The '.githooks/pre-push' hook was ignored because it's not set as executab
 - 修复：`chmod 755 .githooks/*`
 - `pre-commit` 第 8 项会自检三个钩子的执行位，缺失即拦
 - 看到 `hook was ignored` 这类 hint 一律当错误处理，**门禁不跑比没有门禁更危险**
-- 应急可用 `AIGO_SKIP_TESTS=1` 跳过 `pre-push` 单测，事后必须补跑 `aigo test`
+- 应急可用 `AIMAX_SKIP_TESTS=1` 跳过 `pre-push` 单测，事后必须补跑 `aimax test`
 
 ## 八、推送与发版
 
 ### 推送（秒级）
 
 ```bash
-aigo push          # 主副本直推，约 3 秒
+aimax push          # 主副本直推，约 3 秒
 ```
 
 **不要**再用「tar 打包 → 解包到 FUSE → 从 FUSE 推」的老路——FUSE 元数据慢，那一步要 5~10 分钟且完全多余。
 
-需要宿主文件管理器能看到源码时才 `aigo sync-fuse`（那才是慢的那一步，约 5~10 分钟）。
+需要宿主文件管理器能看到源码时才 `aimax sync-fuse`（那才是慢的那一步，约 5~10 分钟）。
 
 ### 发版
 
-**改完代码只 `aigo push` 是不够的。** push 只更新仓库源码，GitHub 上的 Release 与 APK 不会自动重建——fork 仓库的 push 不触发 workflow。用户看到的一直是上一次发版的产物。
+**改完代码只 `aimax push` 是不够的。** push 只更新仓库源码，GitHub 上的 Release 与 APK 不会自动重建——fork 仓库的 push 不触发 workflow。用户看到的一直是上一次发版的产物。
 
 所以每轮功能改动收尾时必须走完整流程：
 
 ```
-aigo gate → aigo push → 触发发版（新版本号）→ 等 CI → 核对 Release
+aimax gate → aimax push → 触发发版（新版本号）→ 等 CI → 核对 Release
 ```
 
 **版本号冲突**：同一个 tag 只能发一次。`v1.0.0` 发过就要用 `v1.0.1`。CI 没有专门的 tag 占用检查，冲突时会在创建 Release 那一步报 API 错误；更早发现的办法是发版前 `git tag -l` 与 `gh release list` 各看一眼。
@@ -362,7 +362,7 @@ aigo gate → aigo push → 触发发版（新版本号）→ 等 CI → 核对 
 
 ```bash
 curl -sS -H "Authorization: Bearer $TOKEN" \
-  "https://api.github.com/repos/steveneng2020/AiGo/releases" \
+  "https://api.github.com/repos/steveneng2020/AiMax/releases" \
   | python3 -c "import json,sys; [print(r['tag_name'], r['target_commitish'], r['published_at']) for r in json.load(sys.stdin)]"
 ```
 
@@ -395,41 +395,41 @@ verify（校验+单测，约 5 分钟）
 
 **发版前必做**：
 
-- [ ] `aigo release-check` 清掉临时 tag（否则 versionName 变成 `manual-2-6-gxxxx`）
+- [ ] `aimax release-check` 清掉临时 tag（否则 versionName 变成 `manual-2-6-gxxxx`）
 - [ ] 4 个 Secrets 已配，`AICODE_KEYSTORE_BASE64` 无换行（5832 字符）
 - [ ] `git rev-list --count HEAD` 比上个 tag 大
 - [ ] tag 未被占用（`git tag -l` + `gh release list` 自查；冲突时需先删旧 Release 与 tag）
 
-产物命名 `AiGo-<abi>-<versionName>-<summary>.apk`，**summary 只能是 ASCII**：GitHub 的 Release Assets API 会把中文改写成 `-`。中文要点写在 Release 正文首行。
+产物命名 `AiMax-<abi>-<versionName>-<summary>.apk`，**summary 只能是 ASCII**：GitHub 的 Release Assets API 会把中文改写成 `-`。中文要点写在 Release 正文首行。
 
 ## 九、上游同步（定期）
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 git fetch upstream
 git merge-tree --write-tree --name-only HEAD upstream/main   # 先预演冲突
 git merge upstream/main -m "chore: 同步上游 Nox <短hash>"
-aigo gate                                                     # 合并后必须重新验证
+aimax gate                                                     # 合并后必须重新验证
 ```
 
 **禁止 rebase**：versionCode 是提交数，改写历史会让它回退。
 
-合并后按 `aigo-branding` 的清单复查品牌层有没有被上游改回去，`aigo gate` 的品牌组会自动查出一部分。
+合并后按 `aimax-branding` 的清单复查品牌层有没有被上游改回去，`aimax gate` 的品牌组会自动查出一部分。
 
 **绝不把 AiCode 加为 remote**——实测 Nox 与 AiCode 无共同祖先，合并会产生双根历史。
 
 ## 十、流程速查
 
 ```
-开工    aigo status → 拉上游 → 定位代码
+开工    aimax status → 拉上游 → 定位代码
 改码    复用项目组件 → 中英文案 → 同步文档
-门禁    aigo gate          （24 项，任一步 FAIL 就停）
-出包    aigo apk           （debug，2~6 分钟）
+门禁    aimax gate          （24 项，任一步 FAIL 就停）
+出包    aimax apk           （debug，2~6 分钟）
 自证    装包 → 截图 → 自己看图核对 → 查 logcat（不许推给用户）
 安全    git ls-files 查 keystore → rg 查 token
-推送    aigo push          （3 秒）
-发版    aigo release-check → Actions 触发 → 填 release_tag + flavors
-同步    git fetch upstream → merge → aigo gate
+推送    aimax push          （3 秒）
+发版    aimax release-check → Actions 触发 → 填 release_tag + flavors
+同步    git fetch upstream → merge → aimax gate
 ```
 
 ## 十一、踩过的坑（按损失排序）
@@ -440,8 +440,8 @@ aigo gate                                                     # 合并后必须�
 | 内联 `python3 -c` 写进 YAML `run:` 块，多层引号破坏语法 | workflow 被 GitHub 移除注册，tag/push 完全不触发，排查 2 小时 | 门禁校验所有 workflow YAML 语法 |
 | 图标双重互换（webp + XML 同时换） | 看起来改了实际没变，返工 3 次 | 门禁校验 adaptive-icon 引用存在性；只换一处 |
 | 改名后 `selectUpdateAsset` 只认 `nox-` | 应用内更新静默失效，退化成跳浏览器 | 门禁校验前缀双兼容；补了新命名的单测 |
-| 在 FUSE 目录里编译 | 30 分钟跑不完 | `aigo` 自动切到 `/root/.aigo-build` |
-| tar 打包同步后再推送 | 每次多花 5~10 分钟 | `aigo push` 主副本直推 |
+| 在 FUSE 目录里编译 | 30 分钟跑不完 | `aimax` 自动切到 `/root/.aimax-build` |
+| tar 打包同步后再推送 | 每次多花 5~10 分钟 | `aimax push` 主副本直推 |
 | 加 `--no-daemon` "省内存" | 22 秒变 4 分 52 秒 | 不加 |
 | 为"稳"关掉配置缓存 | 12 秒变 41 秒 | 保持开启 |
 | 更新日记只走 GitHub API | 匿名限流 60 次/小时，断网就空白 | 构建时内置 `assets/changelog.json` |

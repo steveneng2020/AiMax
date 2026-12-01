@@ -13,7 +13,7 @@
 
 ```
 红线：  不破坏 fork 关系 │ 密钥不入库 │ 不手改版本号 │ 不加 applicationIdSuffix │ 不并行构建
-出包：  aigo apk   （或 sh gradlew :app:assembleArmsoloDebug -PversionCodeOverride=N）
+出包：  aimax apk   （或 sh gradlew :app:assembleArmsoloDebug -PversionCodeOverride=N）
 验收：  编译通过 ≠ 完成。改 UI 必须出包 → 装机 → 截图自己核对 → 报「我已验证：…」
 等待：  超过 1 分钟的任务用 `scripts/long-task.sh` 分段轮询，每段结束立即汇报
 装包：  先问用户「有正在跑的会话吗」
@@ -65,7 +65,7 @@
 merge 进来会产生双根历史，versionCode 体系与 fork 关系同时失效。
 只能等 Nox 合入 AiCode 的改动，再从 Nox 同步过来。
 
-三层链：`jieapi/aicode → xzyy03/Nox → steveneng2020/AiGo`。
+三层链：`jieapi/aicode → xzyy03/Nox → steveneng2020/AiMax`。
 
 ### 1.2 签名与密钥绝不入库
 
@@ -82,13 +82,13 @@ merge 进来会产生双根历史，versionCode 体系与 fork 关系同时失�
 
 ### 1.4 所有变体共用同一包名，禁止 applicationIdSuffix
 
-- `debug` / `beta` / `release` 一律是 `com.aigo`，**禁止**加 `.debug` / `.beta` 后缀。
+- `debug` / `beta` / `release` 一律是 `com.aimax`，**禁止**加 `.debug` / `.beta` 后缀。
 - 理由：本项目自建自用，覆盖安装是期望行为。加后缀会带来三个实际问题——
   同机出现多个应用、私有目录不同导致容器 rootfs 与工作区「消失」、
   debug 包触发 Android 15+ 的 16 KB 兼容性弹窗。
 - debug 变体必须与 release 使用**同一签名**（`signingConfig = release`），
   否则包名相同而签名不同会被拒绝覆盖安装（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`）。
-- 上游若把后缀改回来，合并后必须立即恢复本约定，并跑 `aigo gate` 确认。
+- 上游若把后缀改回来，合并后必须立即恢复本约定，并跑 `aimax gate` 确认。
 
 ### 1.5 绝不并行跑两个 Gradle 构建
 
@@ -122,16 +122,16 @@ ps -ef | grep -c "[j]ava.*[G]radleWrapperMain"   # 1 = 正常单构建，0 = 空
 两路各跑满 8 分钟后结果相反（一路 SUCCESSFUL、一路 FAILED），
 那个 FAILED 的日志里没有任何编译错误，纯粹被另一路打断。
 
-根因是我**手拼 `sh gradlew`，绕过了 `aigo`** —— 而 `build-lock.sh` 只被 `aigo` 调用。
-所以光有「记得用 aigo」这条规则不够，必须在 `gradlew` 本身拦：
+根因是我**手拼 `sh gradlew`，绕过了 `aimax`** —— 而 `build-lock.sh` 只被 `aimax` 调用。
+所以光有「记得用 aimax」这条规则不够，必须在 `gradlew` 本身拦：
 
 | 层 | 机制 | 覆盖场景 |
 | --- | --- | --- |
-| 1 | `gradlew` 开头 source `.aigo-gradle-guard.sh` | **任何** `sh gradlew` 调用 |
-| 2 | `scripts/build-lock.sh`（被 `aigo` 调用） | 走 `aigo` 的路径 |
+| 1 | `gradlew` 开头 source `.aimax-gradle-guard.sh` | **任何** `sh gradlew` 调用 |
+| 2 | `scripts/build-lock.sh`（被 `aimax` 调用） | 走 `aimax` 的路径 |
 | 3 | 本条规则 | 剩下的自觉部分 |
 
-`gradlew` 只加了一行 source，逻辑在同目录的 `.aigo-gradle-guard.sh`（**不进 git**）。
+`gradlew` 只加了一行 source，逻辑在同目录的 `.aimax-gradle-guard.sh`（**不进 git**）。
 这样上游更新 `gradlew` 时最多冲突那一行，逻辑文件永远不会冲突。
 
 **放行例外**：`--stop` / `--status` / `--version` / `-h` 必须放行 ——
@@ -139,8 +139,8 @@ ps -ef | grep -c "[j]ava.*[G]radleWrapperMain"   # 1 = 正常单构建，0 = 空
 
 **三条行为要求**：
 
-1. **优先用 `aigo build` / `aigo apk` / `aigo test`**，它们内部拿锁且结束自动释放。
-2. 若必须手拼 `sh gradlew`，`gradlew` 层会自动拦，**不要设 `AIGO_ALLOW_PARALLEL=1` 绕过**。
+1. **优先用 `aimax build` / `aimax apk` / `aimax test`**，它们内部拿锁且结束自动释放。
+2. 若必须手拼 `sh gradlew`，`gradlew` 层会自动拦，**不要设 `AIMAX_ALLOW_PARALLEL=1` 绕过**。
 3. **terminal 标签用完必须 `close`**。看到「任务已结束」不等于标签已消失，
    旧标签的进程可能还在跑；开新标签前先确认 `ps -eo args | awk '/^java / && /GradleWrapperMain/'` 为空。
 
@@ -155,13 +155,13 @@ ps -ef | grep -c "[j]ava.*[G]radleWrapperMain"   # 1 = 正常单构建，0 = 空
 > `versionCode` 的计算结果从缓存里取，`-P` 被旧缓存覆盖——
 > `--rerun-tasks` 只强制重跑 task，不清缓存条目。
 
-**推荐用 `aigo apk`**（内部就是 `sh gradlew :app:assembleArmsoloDebug`，
+**推荐用 `aimax apk`**（内部就是 `sh gradlew :app:assembleArmsoloDebug`，
 不额外加 cache 参数，出包后自动核验并归档）。
 
 手拼命令时这样写：
 
 ```bash
-cd /root/.aigo-build && sh gradlew :app:assembleArmsoloDebug \
+cd /root/.aimax-build && sh gradlew :app:assembleArmsoloDebug \
   -PversionCodeOverride=N -PversionNameOverride=1.0.x \
   > /tmp/vcN.log 2>&1
 ```
@@ -257,10 +257,10 @@ ps -ef | grep -c "[j]ava.*[G]radleWrapperMain"   # 1 = 正常单构建
 **正确处置**：
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 sh gradlew --stop              # 先停所有 daemon，不要用 pkill -f（会误杀 PRoot 主进程）
 rm -rf app/build build .gradle # 要么不动，要么全清；部分删除是最坏的做法
-aigo apk                       # 重新构建
+aimax apk                       # 重新构建
 ```
 
 **为什么部分删除反而更危险**：R8 的增量裁剪状态记在 `app/build` 里，
@@ -271,22 +271,22 @@ aigo apk                       # 重新构建
 
 `~/workspace` 是 FUSE 挂载，单次 `stat` 约 99 ms。在该目录内直接编译 Kotlin，30 分钟跑不完。
 
-- 日常开发与编译一律在 **`/root/.aigo-build`**（本地磁盘主副本）。
+- 日常开发与编译一律在 **`/root/.aimax-build`**（本地磁盘主副本）。
 - 只有需要宿主可见或归档时才写回 `~/workspace/build-output`。
-- 统一用 `aigo` 命令，不要自己拼 Gradle 命令。
+- 统一用 `aimax` 命令，不要自己拼 Gradle 命令。
 
 ### 2.7 构建命令与产物约定
 
-统一入口是 `aigo`（`/root/bin/aigo`），它在 `/root/.aigo-build` 执行并自动注入环境变量：
+统一入口是 `aimax`（`/root/bin/aimax`），它在 `/root/.aimax-build` 执行并自动注入环境变量：
 
 | 用途 | 命令 |
 | --- | --- |
-| 冒烟编译（日常默认，缓存命中约 20~50 秒） | `aigo build` |
-| 推送前单测 | `aigo test` |
-| 出可安装的 debug 包（最快，无需 R8） | `aigo apk` |
-| 出 release 包但跳过 R8（仅自测） | `aigo fast` |
+| 冒烟编译（日常默认，缓存命中约 20~50 秒） | `aimax build` |
+| 推送前单测 | `aimax test` |
+| 出可安装的 debug 包（最快，无需 R8） | `aimax apk` |
+| 出 release 包但跳过 R8（仅自测） | `aimax fast` |
 | 迁移对账 | `python3 scripts/check_migrations.py` |
-| 状态 / 同步 | `aigo status` / `aigo push` |
+| 状态 / 同步 | `aimax status` / `aimax push` |
 
 手工执行 Gradle 时必须先 export 这五个变量，否则会失败：
 
@@ -316,16 +316,16 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 **唯一允许的项目输出根目录**：
 
 ```
-/storage/emulated/0/Download/AiGo/AiGo开发/        （容器内等价：~/workspace/）
+/storage/emulated/0/Download/AiMax/AiMax开发/        （容器内等价：~/workspace/）
 ├── build-output/             所有 APK / 构建产物 / 归档包
 ├── 交接程序/                 交接文档
-├── docs/                     规则与规范的异地备份（由 aigo sync-rules 生成）
+├── docs/                     规则与规范的异地备份（由 aimax sync-rules 生成）
 ├── 验收截图/                 真机验收证据
 └── keystore/                 签名材料（含口令，绝不入库）
 ```
 
 - **禁止**把任何产物、文档、临时文件写到 `Download` 根目录或其它位置。
-- 新类别输出先在 `AiGo开发/` 下建子目录再放，不要平铺到根。
+- 新类别输出先在 `AiMax开发/` 下建子目录再放，不要平铺到根。
 - 该目录在容器内即 `~/workspace`（PRoot 绑定挂载，同一份文件）。
 
 ---
@@ -334,7 +334,7 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 
 ### 3.1 门禁必须真的会拦，不是写在文档里
 
-> 2026-11-25 教训：`aigo-gate.sh` 写了八步检查，但 `commit-msg` 钩子没有执行位、
+> 2026-11-25 教训：`aimax-gate.sh` 写了八步检查，但 `commit-msg` 钩子没有执行位、
 > 连续三次提交都没跑过门禁、UI 检查只覆盖 2 个文件（其余 36 个文件的 100+ 处
 > 硬编码完全不检查）。结果是「门禁存在但从不执行」——比没有门禁更危险。
 
@@ -351,7 +351,7 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 | Kotlin 括号 | 括号不配对（编译要等几分钟才报错，这里提前拦） |
 | 表述规范 | 文档与注释里的「参照 xx / 对标 xx」 |
 | 工作区根目录 | 根目录出现 apk / png / html 等临时文件 |
-| 出包文件名 | 不符合 `AiGo-<abi>-<版本>-<摘要>-<日期>.apk` |
+| 出包文件名 | 不符合 `AiMax-<abi>-<版本>-<摘要>-<日期>.apk` |
 | 未推送提交 | 有本地提交没 push（做完整体工作必须推送） |
 | 钩子执行位 | 见 3.3 |
 | 会话提醒 | 装包前有进行中会话时黄字提示（见 4.4） |
@@ -360,7 +360,7 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 **规则**：
 
 - 提交前钩子自动跑，不通过就提交不了。`--no-verify` 只允许紧急情况，
-  事后必须补跑 `aigo gate`。
+  事后必须补跑 `aimax gate`。
 - 新增检查项时**必须同时验证它能拦住反例**：注入违规样本确认失败。
   只验证通过等于没验证——检查逻辑写错时会永远显示 PASS。
 - 存量违规用文件级 `ui-tokens-exempt: <原因>` 显式豁免，豁免是记录下来的技术债；
@@ -373,9 +373,9 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 | 副本 | 落后 | 后果 |
 | --- | --- | --- |
 | `docs/铁律/CLAUDE.md` | 145 行 | 可能照着旧规则干活 |
-| `docs/开发规范/aigo-gate.sh` | 12 行 | 可能照着旧脚本操作 |
-| `/root/bin/aigo-gate` | 少 2 项检查 | **新加的检查从未执行过，所有人都以为门禁在跑** |
-| `/root/bin/aigo` | 11 行 | **上一轮的修正没生效，只是被新建的软链接兜住了** |
+| `docs/开发规范/aimax-gate.sh` | 12 行 | 可能照着旧脚本操作 |
+| `/root/bin/aimax-gate` | 少 2 项检查 | **新加的检查从未执行过，所有人都以为门禁在跑** |
+| `/root/bin/aimax` | 11 行 | **上一轮的修正没生效，只是被新建的软链接兜住了** |
 
 **规律：副本不会自己保持同步。** 加一次文件就多一处要记得同步的地方，
 而「记得同步」和「记得去读子代理」一样，是靠不住的。
@@ -385,10 +385,10 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 - **可执行脚本只放一份**，在 `scripts/` 下；`/root/bin/` 下一律用软链接：
 
   ```bash
-  ln -sf /root/.aigo-build/scripts/aigo /root/bin/aigo
+  ln -sf /root/.aimax-build/scripts/aimax /root/bin/aimax
   ```
 
-- **文档副本必须由脚本生成**，且生成动作挂在自动流程上（`aigo push` → `sync-rules-doc.sh`）。
+- **文档副本必须由脚本生成**，且生成动作挂在自动流程上（`aimax push` → `sync-rules-doc.sh`）。
   手工 `cp` 的副本一律不允许。
 
 - **同一文件出现两份时，先问「哪份是权威」，然后把另一份改成软链接或删掉。**
@@ -398,7 +398,7 @@ export ANDROID_USER_HOME=/root/.android-home    # 默认 ~/.android 不可写，
 
 ```bash
 # 脚本：/root/bin 下必须全是软链接
-find /root/bin -maxdepth 1 -type f -name 'aigo*' -print   # 应为空
+find /root/bin -maxdepth 1 -type f -name 'aimax*' -print   # 应为空
 
 # 文档：副本与源必须一致
 diff -q CLAUDE.md ~/workspace/docs/铁律/CLAUDE.md && echo 一致
@@ -466,7 +466,7 @@ CHANGELOG.md ──(构建时解析)──► assets/changelog.json ──(打�
 | 层 | 位置 | 判据 |
 |---|---|---|
 | 出包前置 | `build-lock.sh acquire`（描述含「出包/apk/assemble」时） | `app/src`/`CHANGELOG.md` 有未提交改动 → 拒绝；CHANGELOG 比任何 `*.kt` 旧 → 拒绝 |
-| 出包后产物 | `aigo apk` → `verify_apk_changelog` | 读 APK 内 `assets/changelog.json` 与当场解析的 CHANGELOG 逐条比对，不符 → 不归档 |
+| 出包后产物 | `aimax apk` → `verify_apk_changelog` | 读 APK 内 `assets/changelog.json` 与当场解析的 CHANGELOG 逐条比对，不符 → 不归档 |
 | 提交前 | `pre-commit` 第 6c 项 | 同上，针对 `build-output` 里最新的包 |
 | 装包前 | `check_apk_changelog.py --dir` | 归档包不一致 → 拒绝安装 |
 
@@ -476,9 +476,9 @@ CHANGELOG.md ──(构建时解析)──► assets/changelog.json ──(打�
 （先改日记再出包、出包后归档、装包前问用户），而原门禁一条都没拦住——
 因为它们全都在校验源文件。**门禁必须校验产物，且必须自动触发。**
 
-- `aigo apk` 另有 `check_changelog_ready.py` 前置检查（日期、条目、格式）。
+- `aimax apk` 另有 `check_changelog_ready.py` 前置检查（日期、条目、格式）。
 
-**日记写法**（详见 `docs/` 与技能 `aigo-release`）：
+**日记写法**（详见 `docs/` 与技能 `aimax-release`）：
 
 - 只写用户可感知的变化，每条一行 `- **粗体短语**：具体说明`，按重要性排序。
 - 本项目功能在前，「同步上游新功能」放最后一条。
@@ -514,7 +514,7 @@ v1.0.4 已在 11-26 发布上线，之后合并上游、提交日期变成 11-27
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
-  https://api.github.com/repos/steveneng2020/AiGo/releases
+  https://api.github.com/repos/steveneng2020/AiMax/releases
 ```
 
 **同时要求**：CHANGELOG 里**不许留有已删除功能的条目**。删功能后必须同步删条目，
@@ -543,7 +543,7 @@ git fetch --tags origin
 
 - 改任何「用户可见的数值/格式/文案」后，`rg` 一遍对应测试文件，同步更新断言。
 - 测试是**规格**，不是障碍：断言反映旧行为时改断言，不要删测试。
-- 推送前本地跑一次 `aigo test`（`pre-push` 也会跑，但别依赖它兜底）。
+- 推送前本地跑一次 `aimax test`（`pre-push` 也会跑，但别依赖它兜底）。
 - 判断「改的是否只有文案」不够——命中率、耗时、小数位这类都算行为变化。
 
 ### 3.8 Git 提交规范
@@ -580,11 +580,11 @@ Tag 驱动发版，平时 `main` 上的提交不影响发布包。
 
 ```bash
 # 装包（pm install 读不了 FUSE 路径，必须先拷到 /data/local/tmp）
-cp ~/workspace/build-output/AiGo-*.apk /data/local/tmp/aigo.apk
-pm install -r /data/local/tmp/aigo.apk
+cp ~/workspace/build-output/AiMax-*.apk /data/local/tmp/aimax.apk
+pm install -r /data/local/tmp/aimax.apk
 
-# 启动（activity 在 com.nox 包名下，applicationId 是 com.aigo）
-am start -n com.aigo/com.nox.MainActivity
+# 启动（activity 在 com.nox 包名下，applicationId 是 com.aimax）
+am start -n com.aimax/com.nox.MainActivity
 
 # 截图 → 用 viewImage 自己看
 screencap -p /data/local/tmp/s.png && cp /data/local/tmp/s.png ~/workspace/s.png
@@ -594,8 +594,8 @@ screencap -p /data/local/tmp/s.png && cp /data/local/tmp/s.png ~/workspace/s.png
 
 | 层级 | 手段 | 能证明什么 | 耗时 |
 | --- | --- | --- | --- |
-| L1 编译 | `aigo build` | 语法与类型 | 4~6 分钟 |
-| L2 单测 | `aigo test` / `--all` | 逻辑 | 1~9 分钟 |
+| L1 编译 | `aimax build` | 语法与类型 | 4~6 分钟 |
+| L2 单测 | `aimax test` / `--all` | 逻辑 | 1~9 分钟 |
 | **L3 真机** | 装包 + 截图 / `Phone screen` | **用户真正看到的** | 5 分钟 |
 
 **L1/L2 全过但功能是坏的**，这轮就发生过（右圈延迟问题）。
@@ -613,7 +613,7 @@ screencap -p /data/local/tmp/s.png && cp /data/local/tmp/s.png ~/workspace/s.png
 
 ### 4.2 出包后必须验证 dex 类定义，未通过不得交付
 
-`BUILD SUCCESSFUL` 不代表包可用。**每次 `aigo apk` 之后、发给用户之前，
+`BUILD SUCCESSFUL` 不代表包可用。**每次 `aimax apk` 之后、发给用户之前，
 必须跑一次类定义检查**：
 
 ```python
@@ -671,7 +671,7 @@ release 包用 `aapt2 dump badging` 核对包名/版本，并跑 `scripts/verify
 
 ### 4.4 装包前必须确认没有正在跑的会话
 
-> 2026-11-27 教训：为验证新包，直接 `am force-stop com.aigo` 再 `pm install -r`。
+> 2026-11-27 教训：为验证新包，直接 `am force-stop com.aimax` 再 `pm install -r`。
 > 用户正在排队的会话（含未提交输入、进行中的工具调用）**全部丢失**。
 > 更糟的是此前为「停住反复重启」把 `accessibility_enabled` 设成 0，
 > 让 App 更难被系统维持。
@@ -690,16 +690,16 @@ release 包用 `aapt2 dump badging` 核对包名/版本，并跑 `scripts/verify
 
 ### 4.5 装包前必须比对 schema，并先备份数据库
 
-门禁跑在容器内，**看不到宿主数据库**（`/data/user/0/com.aigo/` 容器无权访问），
+门禁跑在容器内，**看不到宿主数据库**（`/data/user/0/com.aimax/` 容器无权访问），
 所以这三件事必须手动做：
 
 **① 查数据库版本**（容器内可直接读宿主文件的唯一路径是 `~/workspace`，
-它 bind mount 到宿主 `Download/AiGo/AiGo开发`）：
+它 bind mount 到宿主 `Download/AiMax/AiMax开发`）：
 
 ```bash
 # Root 通道：拷到 workspace（容器可见）
-cp /data/user/0/com.aigo/databases/nox_agent_db \
-   /storage/emulated/0/Download/AiGo/AiGo开发/chk.db
+cp /data/user/0/com.aimax/databases/nox_agent_db \
+   /storage/emulated/0/Download/AiMax/AiMax开发/chk.db
 # 容器内读
 python3 -c "import sqlite3; print(sqlite3.connect('/root/workspace/chk.db').execute('PRAGMA user_version').fetchone()[0])"
 ```
@@ -862,13 +862,13 @@ sh scripts/long-task.sh "sh gradlew :app:assembleArmsoloDebug" 100 /tmp/build.lo
 **主会话侧**：
 
 ```bash
-aigo watch                # 列出所有子代理的最新进度
-aigo watch show <任务名>   # 看某任务全部记录
+aimax watch                # 列出所有子代理的最新进度
+aimax watch show <任务名>   # 看某任务全部记录
 sh scripts/watch.sh clear <任务名>   # 任务结束后清理
 ```
 
 - 派子代理时，**prompt 里必须包含上面三条 watch 命令**，否则它不会写。
-- 主会话等待期间，**每次自己做完一件事就顺手 `aigo watch` 看一眼**——
+- 主会话等待期间，**每次自己做完一件事就顺手 `aimax watch` 看一眼**——
   这比 `task read` 轻，容易形成习惯。
 - 任务结束后 `clear`，避免堆积。
 
@@ -1012,21 +1012,21 @@ git merge upstream/main -m "chore: 同步上游 Nox <短hash>（<标题>）"
    **无问题**：直接打正式 Tag（`v1.7.0`）转正。
 5. **归档 Release 资产到 build-output（发版成功后必做）**：
    - 从 GitHub Release 下载 arm64 包，存到 `build-output/`
-   - **必须重命名**为 `AiGo-arm64-v8a-<版本>-release-<摘要>-<日期>.apk`
-     （CI 产物名是 `AiGo-arm64-1.0.3-20261124.apk`，不含 ABI 短横线形式、
+   - **必须重命名**为 `AiMax-arm64-v8a-<版本>-release-<摘要>-<日期>.apk`
+     （CI 产物名是 `AiMax-arm64-1.0.3-20261124.apk`，不含 ABI 短横线形式、
      不含 release 标识与摘要，直接存会和本地包混不清）
      - `<摘要>` 取 Release 正文首句里的关键词，与历史包保持风格一致
      - `<日期>` 用 Release 的发布日期，与 CHANGELOG 的版本日期一致
-   - **删除同版本的 debug 测试包**：正式包归档后 `AiGo-*-debug-*.apk`
+   - **删除同版本的 debug 测试包**：正式包归档后 `AiMax-*-debug-*.apk`
      不应留在该目录，否则装机时容易拿错
    - **若历史版本缺 release 包**（只有 debug），一并从对应 Release 下载补齐
    - 校验：`aapt2 dump badging` 确认 versionCode / versionName，
-     `apksigner verify --print-certs` 确认签名证书为 `CN=AiGo`
+     `apksigner verify --print-certs` 确认签名证书为 `CN=AiMax`
    - **按 Release 真实发布时间回填 mtime**：文件管理器按修改时间倒序排列，
      批量下载时 mtime 几乎相同，会出现「v1.0.2 排在 v1.0.3 前面」这类错序。
      逐个设为该版本的 `published_at`（GitHub API 返回 UTC，本地时区 +8）：
      ```bash
-     touch -d "2026-11-24 09:14:20" "AiGo-arm64-v8a-1.0.3-release-xxx-20261124.apk"
+     touch -d "2026-11-24 09:14:20" "AiMax-arm64-v8a-1.0.3-release-xxx-20261124.apk"
      ```
      设完用 `ls -lt *.apk` 确认顺序为版本号从新到旧。
    - 门禁 `4d` 会检查「每个已发布版本都有 release 包」且「无 debug 残留」
@@ -1202,7 +1202,7 @@ git merge upstream/main -m "chore: 同步上游 Nox <短hash>（<标题>）"
 
   `RepoDataFetcher.DEFAULT_OWNER = "jieapi"`、`DEFAULT_REPO = "nox"` 是**硬编码常量**，
   6 个调用点无一传 `owner`/`repo`。所以 App 启动后拉的是
-  `raw.githubusercontent.com/jieapi/nox/data/...`，与 `steveneng2020/AiGo` 无关。
+  `raw.githubusercontent.com/jieapi/nox/data/...`，与 `steveneng2020/AiMax` 无关。
 
   查证依据：`git ls-remote --heads origin data` 为空，`upstream` 有 `data`（`feda886`）；
   本地 `data/` 只有 `providers.json`，没有 `container-images.json`。
@@ -1391,8 +1391,8 @@ rm -rf app/build/generated app/build/kspCaches app/build/kotlin
 容器是 PRoot，宿主路径大多不可见。已知绑定：
 
 ```
-/root/workspace  →  /storage/emulated/0/Download/AiGo/AiGo开发
-/root/.nox       →  /data/user/0/com.aigo/files/nox
+/root/workspace  →  /storage/emulated/0/Download/AiMax/AiMax开发
+/root/.nox       →  /data/user/0/com.aimax/files/nox
 ```
 
 不确定时一条命令查清：
@@ -1439,12 +1439,12 @@ feature-based 分层 + DDD。入口 `AIEditorApp` 初始化 `FileLogger`、
 
 ### 10.3 开发流程速查
 
-完整流程见技能 `aigo-dev-workflow`。速查：
+完整流程见技能 `aimax-dev-workflow`。速查：
 
 ```
-aigo status → 拉上游 → 定位代码 → 改
-  → aigo gate（敏感信息/迁移/品牌/编译/单测）
-  → aigo apk → 真机验收 → 用户确认
+aimax status → 拉上游 → 定位代码 → 改
+  → aimax gate（敏感信息/迁移/品牌/编译/单测）
+  → aimax apk → 真机验收 → 用户确认
   → commit → push → 发版
 ```
 

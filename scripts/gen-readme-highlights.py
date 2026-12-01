@@ -16,7 +16,7 @@
   python3 scripts/gen-readme-highlights.py --check    # 只检查是否最新，不改（门禁用）
   python3 scripts/gen-readme-highlights.py --dry-run  # 打印生成结果
 
-推荐接入点（已加进 aigo-gate）：
+推荐接入点（已加进 aimax-gate）：
   发版前跑 --check，不一致就拦。这样 README 永远不会落后于 CHANGELOG。
 """
 

@@ -94,7 +94,7 @@ object AppIconManager {
     private const val KEY = "selected_icon"
 
     /** 图标变更广播：常驻通知的持有者收到后重建通知，否则状态栏仍是旧图标。 */
-    const val ACTION_ICON_CHANGED = "com.aigo.action.APP_ICON_CHANGED"
+    const val ACTION_ICON_CHANGED = "com.aimax.action.APP_ICON_CHANGED"
 
     fun current(context: Context): AppIconOption =
         AppIconOption.byId(
@@ -103,10 +103,10 @@ object AppIconManager {
 
     /**
      * activity-alias 的组件名由「包名 + 类名」两部分拼成，二者在本项目里不同：
-     * 包名是 applicationId（com.aigo），类名在源码命名空间（com.nox）。
-     * 所以真实组件是 com.aigo/com.nox.MainActivityKunDefault。
+     * 包名是 applicationId（com.aimax），类名在源码命名空间（com.nox）。
+     * 所以真实组件是 com.aimax/com.nox.MainActivityKunDefault。
      *
-     * 之前用 aliasPackage() 同时填了这两半，拼出 com.aigo/com.aigo.MainActivityKunDefault，
+     * 之前用 aliasPackage() 同时填了这两半，拼出 com.aimax/com.aimax.MainActivityKunDefault，
      * setComponentEnabledSetting 对不存在的组件不报错也不生效，表现为「切图标毫无变化」。
      */
     private fun aliasComponent(context: Context, option: AppIconOption): ComponentName =

@@ -74,7 +74,7 @@ class AccessibilityGuard @Inject constructor(
 
         /** 自身服务的完整组件名，写设置时要用它。 */
         const val SELF_COMPONENT: String =
-            "com.aigo/com.nox.feature.device.PhoneControlService"
+            "com.aimax/com.nox.feature.device.PhoneControlService"
 
         /**
          * 服务是否真的连上。
@@ -172,7 +172,7 @@ class AccessibilityGuard @Inject constructor(
     fun isEnforcedByHook(): Boolean = runCatching {
         Settings.Global.getInt(
             context.contentResolver,
-            "aigo_accessibility_enforcement",
+            "aimax_accessibility_enforcement",
             0,
         ) == 1
     }.getOrDefault(false)

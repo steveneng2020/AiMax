@@ -300,7 +300,7 @@ class RootPolicyEngine @Inject constructor() {
             else -> null
         }
         if (packageName != null) {
-            // 用户可以操作 AiGo 自己的私有目录；其他包一律需显式开关。
+            // 用户可以操作 AiMax 自己的私有目录；其他包一律需显式开关。
             return packageName != com.nox.BuildConfig.APPLICATION_ID
         }
         val expandedPackage = Regex("^/mnt/expand/[^/]+/user(?:_de)?/\\d+/([^/]+)(?:/.*)?$")

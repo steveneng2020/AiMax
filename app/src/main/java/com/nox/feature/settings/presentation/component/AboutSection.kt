@@ -176,7 +176,7 @@ internal fun AboutSection(
                 title = stringResource(R.string.about_community),
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("AiGo 联系邮箱", "steveneng@163.com"))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("AiMax 联系邮箱", "steveneng@163.com"))
                     Toast.makeText(context, R.string.about_community_copied, Toast.LENGTH_SHORT).show()
                 },
                 trailing = {
@@ -685,10 +685,10 @@ private fun currentLauncherDrawable(
 }.getOrNull()
 
 // 「GitHub 仓库（上游）」指直接 fork 源 Nox，不是更上游的 AiCode：
-// 用户从这里能对照 AiGo 与原版 Nox 的差异，AiCode 与本项目已隔了一层。
+// 用户从这里能对照 AiMax 与原版 Nox 的差异，AiCode 与本项目已隔了一层。
 private const val UPSTREAM_REPO_URL = "https://github.com/xzyy03/Nox"
-private const val PROJECT_REPO_URL = "https://github.com/steveneng2020/AiGo"
-private const val LICENSE_URL = "https://github.com/steveneng2020/AiGo/blob/main/LICENSE"
+private const val PROJECT_REPO_URL = "https://github.com/steveneng2020/AiMax"
+private const val LICENSE_URL = "https://github.com/steveneng2020/AiMax/blob/main/LICENSE"
 private const val ICON_PX_DP = 48
 
 /**
@@ -814,9 +814,9 @@ private fun ReleaseNoteItem(release: com.nox.feature.settings.data.remote.Versio
     val title = release.tag.removePrefix("v")
     val date = formatReleaseDate(release.publishedAt)
     // 标题统一带品牌前缀：历史上 App 内与 GitHub Release 的写法不一致（1.0.0 / v1.0.0），
-    // 统一成「AiGo vX.Y.Z  日期」一眼能看出是哪个应用的哪个版本。
+    // 统一成「AiMax vX.Y.Z  日期」一眼能看出是哪个应用的哪个版本。
     val titleText = buildString {
-        append("AiGo v")
+        append("AiMax v")
         append(title)
         if (date.isNotEmpty()) {
             append("  ")

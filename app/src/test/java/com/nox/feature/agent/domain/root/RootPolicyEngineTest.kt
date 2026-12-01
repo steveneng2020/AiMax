@@ -118,7 +118,7 @@ class RootPolicyEngineTest {
     @Test
     fun externalWriteRequiresConfirmationButWorkspaceWriteIsClassifiedSafe() = runTest {
         assertTrue(evaluate("touch", "/storage/emulated/0/test.txt") is RootVerdict.Ask)
-        assertTrue(evaluate("touch", "/storage/emulated/0/Android/data/com.aigo/tmp.txt") is RootVerdict.Allow)
+        assertTrue(evaluate("touch", "/storage/emulated/0/Android/data/com.aimax/tmp.txt") is RootVerdict.Allow)
     }
 
     @Test

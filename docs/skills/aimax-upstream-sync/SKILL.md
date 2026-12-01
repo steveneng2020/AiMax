@@ -1,23 +1,23 @@
 ---
-name: aigo-upstream-sync
-description: AiGo 与上游 Nox 保持同步的完整 SOP：remote 布局、为什么禁用 rebase、merge 流程、冲突预演、rerere、上游改动与我方改动的重叠分析。上游发新版或需要跟进上游修复时使用。
+name: aimax-upstream-sync
+description: AiMax 与上游 Nox 保持同步的完整 SOP：remote 布局、为什么禁用 rebase、merge 流程、冲突预演、rerere、上游改动与我方改动的重叠分析。上游发新版或需要跟进上游修复时使用。
 ---
 
-# AiGo ↔ 上游 Nox 同步
+# AiMax ↔ 上游 Nox 同步
 
 ## 零、三层二改链（先理解这个，再动手）
 
 ```
-jieapi/aicode  ──(Nox 二次开发)──▶  xzyy03/Nox  ──(AiGo 二次开发)──▶  steveneng2020/AiGo
+jieapi/aicode  ──(Nox 二次开发)──▶  xzyy03/Nox  ──(AiMax 二次开发)──▶  steveneng2020/AiMax
    原始项目                          直接上游（fork 源）                  本项目
 ```
 
-**硬规则：任何时候、做任何开发都不能破坏 AiGo 与 Nox 的 fork 关系。**
+**硬规则：任何时候、做任何开发都不能破坏 AiMax 与 Nox 的 fork 关系。**
 
 这决定了「上游的上游（AiCode）有更新怎么办」的答案：
 
-- ✅ **正规路径**：等 Nox 合入 AiCode 的改动，再从 Nox 合并到 AiGo。这条链完整、可追溯、不破坏 fork。
-- ❌ **禁止做法**：直接把 AiCode 作为 remote 合并进 AiGo。实测 `git merge-base HEAD AiCode/main` **返回空**——Nox 的历史是从 `e275f7a chore: 品牌独立为 Nox 1.0.0` 重新开始的，与 AiCode **没有共同祖先**。把无共同祖先的历史 merge 进来，会产生一个双根历史，`git describe --tags` 与 `rev-list --count` 的结果失去意义，versionCode 体系直接崩掉，与 Nox 的 fork 关系也随之名义化（GitHub 上的 fork 标记虽还在，但历史已不可对齐）。
+- ✅ **正规路径**：等 Nox 合入 AiCode 的改动，再从 Nox 合并到 AiMax。这条链完整、可追溯、不破坏 fork。
+- ❌ **禁止做法**：直接把 AiCode 作为 remote 合并进 AiMax。实测 `git merge-base HEAD AiCode/main` **返回空**——Nox 的历史是从 `e275f7a chore: 品牌独立为 Nox 1.0.0` 重新开始的，与 AiCode **没有共同祖先**。把无共同祖先的历史 merge 进来，会产生一个双根历史，`git describe --tags` 与 `rev-list --count` 的结果失去意义，versionCode 体系直接崩掉，与 Nox 的 fork 关系也随之名义化（GitHub 上的 fork 标记虽还在，但历史已不可对齐）。
 
 之所以不能用 cherry-pick 绕过：AiCode 的提交与 Nox 的代码结构已显著分叉（品牌、包名、UI 层都有改动），逐提交摘取会产生大量冲突且难以验证，成本远高于等 Nox 合入。
 
@@ -25,7 +25,7 @@ jieapi/aicode  ──(Nox 二次开发)──▶  xzyy03/Nox  ──(AiGo 二次
 
 | remote | 地址 | 用途 |
 | --- | --- | --- |
-| `origin` | `https://github.com/steveneng2020/AiGo.git` | 自己的仓库，推送目标 |
+| `origin` | `https://github.com/steveneng2020/AiMax.git` | 自己的仓库，推送目标 |
 | `upstream` | `https://github.com/xzyy03/Nox.git` | 只读，拉取上游更新 |
 
 **不要添加 AiCode 作为 remote。** 只保留上面两个，这是维持 fork 关系的基础。
@@ -33,7 +33,7 @@ jieapi/aicode  ──(Nox 二次开发)──▶  xzyy03/Nox  ──(AiGo 二次
 首次配置（新克隆时需要）：
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 git remote add upstream https://github.com/xzyy03/Nox.git
 git config rerere.enabled true
 git config core.hooksPath .githooks
@@ -55,7 +55,7 @@ rebase / squash 会重写历史、改变提交数，导致：
 ## 三、标准同步流程
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 
 # 1. 确保本地干净
 git status --short
@@ -75,7 +75,7 @@ git merge-tree --write-tree --name-only HEAD upstream/main
 # 5. 正式合并
 git merge upstream/main -m "chore: 同步上游 Nox <上游短hash>"
 
-# 6. 验证（见 aigo-build-verify 技能）
+# 6. 验证（见 aimax-build-verify 技能）
 sh gradlew :app:compileUniversalDebugKotlin
 
 # 7. 推送
@@ -86,7 +86,7 @@ git push origin main
 
 ## 四、冲突处理原则
 
-冲突几乎只会出现在「我方改过的文件」上。按改名方案，我方改动集中在约 10 个品牌层文件（见 `aigo-branding` 技能），其余 700+ 文件与上游完全一致，理论上不会冲突。
+冲突几乎只会出现在「我方改过的文件」上。按改名方案，我方改动集中在约 10 个品牌层文件（见 `aimax-branding` 技能），其余 700+ 文件与上游完全一致，理论上不会冲突。
 
 处理冲突时的判断顺序：
 
@@ -95,7 +95,7 @@ git push origin main
 3. **上游新增了硬编码 `com.nox` 或仓库地址** → 这是改名方案唯一的长期维护点。合并后跑一次检查：
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 rg -n 'com\.nox"' app/build.gradle.kts app/src/main/java --glob '!*.md' | head -20
 rg -n 'xzyy03/Nox' app/src/main/java | head -20
 ```
@@ -114,7 +114,7 @@ rg -n 'xzyy03/Nox' app/src/main/java | head -20
 | --- | --- |
 | **`git fetch --tags` 后再判断版本历史** | 只查本地 tag 会误判「某版本从未发布」。2026-11-26 曾因此错误断言 v1.0.3 没发过 Release，实际早发了 |
 | `git rev-list --count HEAD` 是否递增 | versionCode 单调 |
-| `applicationId` 仍是 `com.aigo` | 上游可能改动 defaultConfig |
+| `applicationId` 仍是 `com.aimax` | 上游可能改动 defaultConfig |
 | `UpdateCheckService.kt` 的 `GITHUB_RELEASES_API` 指向本仓库 | 否则检查更新会拉上游的包 |
 | `AboutSection.kt` 的仓库/License 链接 | 品牌一致性 |
 | `SettingsViewModel.kt` 的 `RELEASE_APPLICATION_ID` | 应用内安装校验依赖它 |
@@ -124,7 +124,7 @@ rg -n 'xzyy03/Nox' app/src/main/java | head -20
 ## 六、不要为了「干净」而做的事
 
 - **不要删除上游的 workflow 文件**。`docs-deploy.yml`、`sync-gitcode.yml`、`sync-container-images.yml`、`sync-models.yml` 对自己无用，但删掉会让上游合并必然冲突。正确做法：在 GitHub 仓库的 Actions 页面把对应 workflow 点 **Disable**，代码零改动。
-- **不要在源码里全局替换 `com.nox` → `com.aigo`**。原因是这会让**全部源码文件**（2026-11 实测 753 个 `com.nox` 引用文件，数量随上游增长）全部偏离上游，每次同步都得重放改名脚本并逐个解决冲突，且 Room schema 目录名、AIDL 包路径都要跟着动。品牌层改名已经能满足「装出来是 AiGo」的目标。
+- **不要在源码里全局替换 `com.nox` → `com.aimax`**。原因是这会让**全部源码文件**（2026-11 实测 753 个 `com.nox` 引用文件，数量随上游增长）全部偏离上游，每次同步都得重放改名脚本并逐个解决冲突，且 Room schema 目录名、AIDL 包路径都要跟着动。品牌层改名已经能满足「装出来是 AiMax」的目标。
 - **不要改 `versionCode` 的生成方式**。CI 有单调性校验，改了要同步改 workflow。
 
 ## 七、跟进节奏建议

@@ -55,11 +55,11 @@ def main() -> int:
         first = result.stdout.splitlines()[0] if result.stdout else ""
         code = re.search(r"versionCode='(\d+)'", first)
         package = re.search(r"package: name='([^']+)'", first)
-        if result.returncode == 0 and code and code.group(1) == expected_code and package and package.group(1).startswith("com.aigo"):
+        if result.returncode == 0 and code and code.group(1) == expected_code and package and package.group(1).startswith("com.aimax"):
             candidates.append(apk)
 
     if not candidates:
-        print(f"[FAIL] no archived AiGo APK matches pushed commit versionCode={expected_code}")
+        print(f"[FAIL] no archived AiMax APK matches pushed commit versionCode={expected_code}")
         return 1
 
     errors = []

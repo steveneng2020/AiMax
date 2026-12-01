@@ -27,7 +27,7 @@ if [ -z "$TAG" ]; then
   exit 2
 fi
 
-REPO="steveneng2020/AiGo"
+REPO="steveneng2020/AiMax"
 WORKFLOW="android-release.yml"
 CREDS="${HOME}/.nox/git-credentials"
 

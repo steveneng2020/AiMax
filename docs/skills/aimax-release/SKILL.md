@@ -1,9 +1,9 @@
 ---
-name: aigo-release
-description: AiGo 发版 SOP：keystore 生成、GitHub Secrets 配置、workflow 启用/禁用、tag 与 versionCode 规则、Release 产物与检查更新链路。需要出正式包、修 CI、或排查发版失败时使用。
+name: aimax-release
+description: AiMax 发版 SOP：keystore 生成、GitHub Secrets 配置、workflow 启用/禁用、tag 与 versionCode 规则、Release 产物与检查更新链路。需要出正式包、修 CI、或排查发版失败时使用。
 ---
 
-# AiGo 发版
+# AiMax 发版
 
 ## 一、版本号的唯一来源：Git
 
@@ -73,13 +73,13 @@ SemVer 里 `-` 之后是预发布段，参与比较。若写成 `1.0.0-20261121`
 **必须自己生成，不要用上游的**（签名不同，包无法覆盖安装，也是安全底线）。
 
 ```bash
-cd /root/.aigo-build/app
+cd /root/.aimax-build/app
 keytool -genkeypair -v \
-  -keystore aigo.jks \
-  -alias aigo \
+  -keystore aimax.jks \
+  -alias aimax \
   -keyalg RSA -keysize 4096 -validity 10000 \
   -storepass <你的口令> -keypass <你的口令> \
-  -dname "CN=AiGo, OU=AiGo, O=AiGo, L=, ST=, C=CN"
+  -dname "CN=AiMax, OU=AiMax, O=AiMax, L=, ST=, C=CN"
 ```
 
 `*.jks` 已在 `.gitignore` 里，不会误提交。**务必备份，丢了就无法覆盖升级。**
@@ -90,15 +90,15 @@ keytool -genkeypair -v \
 
 | Secret | 值 |
 | --- | --- |
-| `AICODE_KEYSTORE_BASE64` | `base64 -w 0 app/aigo.jks` 的输出 |
+| `AICODE_KEYSTORE_BASE64` | `base64 -w 0 app/aimax.jks` 的输出 |
 | `AICODE_KEYSTORE_PASSWORD` | keystore 口令 |
-| `AICODE_KEY_ALIAS` | `aigo` |
+| `AICODE_KEY_ALIAS` | `aimax` |
 | `AICODE_KEY_PASSWORD` | key 口令 |
 
 生成 base64（容器内）：
 
 ```bash
-base64 -w 0 /root/.aigo-build/app/aigo.jks > /tmp/ks.b64
+base64 -w 0 /root/.aimax-build/app/aimax.jks > /tmp/ks.b64
 # 内容较长，复制到 Secret 时注意不要带换行
 ```
 
@@ -121,7 +121,7 @@ workflow 会把 base64 还原到 `app/aicode.jks` 并生成 `app/keystore.proper
 禁用的副作用：`app/src/main/assets/container-images.json` 不再自动刷新。发版前若要更新镜像清单，手动跑：
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 python3 scripts/sync-container-images.py --out app/src/main/assets/container-images.json
 ```
 
@@ -135,7 +135,7 @@ python3 scripts/sync-container-images.py --out app/src/main/assets/container-ima
 所以发版主路径是 **`workflow_dispatch` 手动触发，由 CI 自己创建 tag 与 Release**。
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 
 # 1. 确认干净、与远端一致
 git status --short
@@ -145,10 +145,10 @@ git fetch origin && git rev-list --left-right --count origin/main...HEAD
 git fetch --tags origin
 
 # 3. 检查有没有会污染 versionName 的临时 tag
-aigo release-check
+aimax release-check
 
 # 4. 本地验证
-aigo test --all                # 全量单测（143 个类，8~9 分钟），必须过
+aimax test --all                # 全量单测（143 个类，8~9 分钟），必须过
 # 或直接 sh gradlew :app:testUniversalDebugUnitTest
 python3 scripts/check_migrations.py
 python3 scripts/check_changelog_date.py
@@ -167,7 +167,7 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST \
   -H "Authorization: Bearer $TOKEN" \
   -H "Accept: application/vnd.github+json" \
   -H "X-GitHub-Api-Version: 2022-11-28" \
-  https://api.github.com/repos/steveneng2020/AiGo/actions/workflows/android-release.yml/dispatches \
+  https://api.github.com/repos/steveneng2020/AiMax/actions/workflows/android-release.yml/dispatches \
   -d '{"ref":"main","inputs":{"release_tag":"v1.0.5","prerelease":"false","flavors":"all"}}'
 # 期望 HTTP 204
 ```
@@ -200,20 +200,20 @@ verify ──► build (matrix × 3) ──► release
 
 | 产物 | 内容 | 适用 |
 | --- | --- | --- |
-| `AiGo-arm64-<ver>-<date>.apk` | 仅 arm64-v8a | 绝大多数真机 |
-| `AiGo-x86_64-<ver>-<date>.apk` | 仅 x86_64 | 模拟器 / Chromebook |
-| `AiGo-universal-<ver>-<date>.apk` | 两套镜像 | 不确定架构时用，体积最大 |
-| `AiGo-universal-<ver>-mapping.txt.gz` | R8 混淆映射 | 排查崩溃栈用 |
+| `AiMax-arm64-<ver>-<date>.apk` | 仅 arm64-v8a | 绝大多数真机 |
+| `AiMax-x86_64-<ver>-<date>.apk` | 仅 x86_64 | 模拟器 / Chromebook |
+| `AiMax-universal-<ver>-<date>.apk` | 两套镜像 | 不确定架构时用，体积最大 |
+| `AiMax-universal-<ver>-mapping.txt.gz` | R8 混淆映射 | 排查崩溃栈用 |
 
 ### 发版成功后必须归档（门禁 4d 会检查）
 
 1. 下载 arm64 包到 `~/workspace/build-output/`
-2. 重命名为 `AiGo-arm64-v8a-<版本>-release-<摘要>-<日期>.apk`
-3. **删除同版本的 debug 包**（`AiGo-*-debug-*.apk` 不得残留）
-4. 校验 `aapt2 dump badging` 与 `apksigner verify --print-certs`（应为 `CN=AiGo`）
+2. 重命名为 `AiMax-arm64-v8a-<版本>-release-<摘要>-<日期>.apk`
+3. **删除同版本的 debug 包**（`AiMax-*-debug-*.apk` 不得残留）
+4. 校验 `aapt2 dump badging` 与 `apksigner verify --print-certs`（应为 `CN=AiMax`）
 5. **按 Release 真实发布时间回填 mtime**，否则文件管理器按时间排序会乱：
    ```bash
-   touch -d "2026-11-26 11:01:51" "AiGo-arm64-v8a-1.0.4-release-上下文用量面板-20261126.apk"
+   touch -d "2026-11-26 11:01:51" "AiMax-arm64-v8a-1.0.4-release-上下文用量面板-20261126.apk"
    ```
 
 ## 四、发版前必查
@@ -221,7 +221,7 @@ verify ──► build (matrix × 3) ──► release
 | 项 | 检查方式 |
 | --- | --- |
 | versionCode 是否递增 | `git rev-list --count HEAD`，与上个 tag 的提交数比较 |
-| applicationId 仍是 `com.aigo` | `rg -n 'applicationId' app/build.gradle.kts` |
+| applicationId 仍是 `com.aimax` | `rg -n 'applicationId' app/build.gradle.kts` |
 | 迁移编号连续 | `python3 scripts/check_migrations.py` |
 | 中英 strings 都有新文案 | 新增 `R.string.xxx` 时搜两份 `strings.xml` |
 | 检查更新地址指向自己 | `rg -n 'xzyy03/Nox' app/src/main/java` 应为空 |
@@ -245,8 +245,8 @@ verify ──► build (matrix × 3) ──► release
 | `Keystore was tampered with` | base64 带换行或口令错 | 重新生成 base64（`-w 0`），核对口令 |
 | 构建 OOM | runner 内存不足 | `gradle.properties` 已按 16 GB runner 调优，别调低 |
 | `Permission denied` 打包 | PRoot 下容器出包 | 容器只做校验，正式包走 CI |
-| **`Verify` job 失败，`Run unit tests` 红** | 改行为漏改测试断言 | 本地先跑 `aigo test`；改断言而非删测试 |
-| **`versionName` 变成 `1.0.0-dev+manual-2-2-g<hash>`** | 本地残留 `manual-`/`tmp-`/`test-` 前缀临时 tag，`git describe` 选中了它 | `aigo release-check` 清理；门禁也有此项检查 |
+| **`Verify` job 失败，`Run unit tests` 红** | 改行为漏改测试断言 | 本地先跑 `aimax test`；改断言而非删测试 |
+| **`versionName` 变成 `1.0.0-dev+manual-2-2-g<hash>`** | 本地残留 `manual-`/`tmp-`/`test-` 前缀临时 tag，`git describe` 选中了它 | `aimax release-check` 清理；门禁也有此项检查 |
 | **`Release` job 失败：tag 或 Release 已存在** | 重发时忘了先删 | 见下方「改 Release 正文」 |
 | **`versionCode` 与 `-PversionCodeOverride` 不符** | 多半是并发构建抢 `app/build`（2026-11-27 实测：不开关缓存，`-P` 也能生效） | 查 `ps -ef \| grep "[j]ava.*Gradle"` 应只有 1 个 |
 | Actions 未触发 | workflow 被禁用 | Actions 页面确认 `Android Release` 是启用状态 |
@@ -273,7 +273,7 @@ git merge-base HEAD upstream/main  # 血缘不断
 ### 操作顺序
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' \
   | /root/.nox/git-credential-nox get | sed -n 's/^password=//p')
 
@@ -282,11 +282,11 @@ git push origin main
 
 # 2. 删 Release
 RID=$(curl -s -H "Authorization: Bearer $TOKEN" \
-  "https://api.github.com/repos/steveneng2020/AiGo/releases/tags/v1.0.4" \
+  "https://api.github.com/repos/steveneng2020/AiMax/releases/tags/v1.0.4" \
   | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 curl -s -o /dev/null -w "DELETE %{http_code}\n" -X DELETE \
   -H "Authorization: Bearer $TOKEN" \
-  "https://api.github.com/repos/steveneng2020/AiGo/releases/$RID"
+  "https://api.github.com/repos/steveneng2020/AiMax/releases/$RID"
 # 期望 204
 
 # 3. 删 tag
@@ -303,4 +303,4 @@ git tag -d v1.0.4
 
 - keystore 与口令离线备份至少一份（丢了只能换包名或让用户卸载重装）。
 - 不要提交 keystore 到任何仓库，也不要贴进 AI 对话。
-- 换机器后，把 `app/aigo.jks` 放回原位即可本地出正式包。
+- 换机器后，把 `app/aimax.jks` 放回原位即可本地出正式包。

@@ -56,7 +56,7 @@ fi
 
 while IFS= read -r tip; do
   [ -n "$tip" ] || continue
-  gate_python="${WORKFLOW_GATE_PYTHON:-$HOME/.aigo-build/.venv-gate/bin/python}"
+  gate_python="${WORKFLOW_GATE_PYTHON:-$HOME/.aimax-build/.venv-gate/bin/python}"
   [ -x "$gate_python" ] || gate_python=python3
   if ! "$gate_python" scripts/run_quality_gate.py --ci --tree "$tip" >/tmp/prepush-quality.log 2>&1; then
     red "quality gate failed for pushed tree $tip:"
@@ -77,7 +77,7 @@ fi
 
 while IFS= read -r tip; do
   [ -n "$tip" ] || continue
-  if ! python3 scripts/check_pushed_apk.py --tree "$tip" --archive "${AIGO_BUILD_OUTPUT:-$HOME/workspace/build-output}"; then
+  if ! python3 scripts/check_pushed_apk.py --tree "$tip" --archive "${AIMAX_BUILD_OUTPUT:-$HOME/workspace/build-output}"; then
     exit 1
   fi
 done <<EOF_ARTIFACTS

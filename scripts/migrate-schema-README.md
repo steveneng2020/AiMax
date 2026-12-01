@@ -2,14 +2,14 @@
 
 ## 解决什么问题
 
-AiGo 是 Nox 的 fork，但 **Room 数据库 schema 落后上游**：
+AiMax 是 Nox 的 fork，但 **Room 数据库 schema 落后上游**：
 
-| | AiGo | Nox |
+| | AiMax | Nox |
 |---|---|---|
 | versionName | 1.0.0 | 1.0.7 |
 | Room `SCHEMA_VERSION` | **64** | **68** |
 
-把 Nox 的 `nox_agent_db` **直接覆盖**到 AiGo，会闪退：
+把 Nox 的 `nox_agent_db` **直接覆盖**到 AiMax，会闪退：
 
 ```
 java.lang.IllegalStateException: A migration from 68 to 64 was required but not found.
@@ -37,9 +37,9 @@ java.lang.IllegalStateException: A migration from 68 to 64 was required but not 
 
 ```sh
 # 宿主 Root 通道
-am force-stop com.aigo
-rm -f /data/user/0/com.aigo/databases/nox_agent_db*
-am start -n com.aigo/com.nox.MainActivity
+am force-stop com.aimax
+rm -f /data/user/0/com.aimax/databases/nox_agent_db*
+am start -n com.aimax/com.nox.MainActivity
 # 等 15 秒，App 会建出新库（schema 64）
 ```
 
@@ -49,8 +49,8 @@ am start -n com.aigo/com.nox.MainActivity
 # 宿主 Root 通道，先 checkpoint 再拷，避免丢 WAL 里的事务
 cp /data/user/0/com.nox/databases/nox_agent_db        /data/user/0/com.nox/files/nox/src.db
 cp /data/user/0/com.nox/databases/nox_agent_db-wal    /data/user/0/com.nox/files/nox/src.db-wal
-cp /data/user/0/com.aigo/databases/nox_agent_db       /data/user/0/com.nox/files/nox/tmpl.db
-cp /data/user/0/com.aigo/databases/nox_agent_db-wal   /data/user/0/com.nox/files/nox/tmpl.db-wal
+cp /data/user/0/com.aimax/databases/nox_agent_db       /data/user/0/com.nox/files/nox/tmpl.db
+cp /data/user/0/com.aimax/databases/nox_agent_db-wal   /data/user/0/com.nox/files/nox/tmpl.db-wal
 chmod 644 /data/user/0/com.nox/files/nox/{src,tmpl}.db*
 ```
 
@@ -64,7 +64,7 @@ python3 -c "import sqlite3; sqlite3.connect('/root/.nox/tmpl.db').execute(\"VACU
 
 ```sh
 cd ~/.nox
-python3 ~/workspace/AiGo迁移包/scripts/migrate-schema.py \
+python3 ~/workspace/AiMax迁移包/scripts/migrate-schema.py \
   --src src.db \
   --dst-template tmpl-clean.db \
   --out out.db
@@ -90,12 +90,12 @@ schema  ：源=68  目标=64
 
 ```sh
 # 宿主 Root 通道
-am force-stop com.aigo
-cp /data/user/0/com.nox/files/nox/out.db /data/user/0/com.aigo/databases/nox_agent_db
-rm -f /data/user/0/com.aigo/databases/nox_agent_db-wal \
-      /data/user/0/com.aigo/databases/nox_agent_db-shm
-chown 10696:10696 /data/user/0/com.aigo/databases/nox_agent_db
-am start -n com.aigo/com.nox.MainActivity
+am force-stop com.aimax
+cp /data/user/0/com.nox/files/nox/out.db /data/user/0/com.aimax/databases/nox_agent_db
+rm -f /data/user/0/com.aimax/databases/nox_agent_db-wal \
+      /data/user/0/com.aimax/databases/nox_agent_db-shm
+chown 10696:10696 /data/user/0/com.aimax/databases/nox_agent_db
+am start -n com.aimax/com.nox.MainActivity
 ```
 
 ## 参数说明
@@ -116,13 +116,13 @@ am start -n com.aigo/com.nox.MainActivity
 | App | 面板 | 网关 | 反代 |
 |---|---|---|---|
 | Nox | 18797 | 18798 | 8790 |
-| AiGo | 18790 | 18791 | 8788 |
+| AiMax | 18790 | 18791 | 8788 |
 
-从 Nox 复制来的 `ai_providers.baseUrl` 会带 Nox 的端口，脚本自动改成 AiGo 的。
+从 Nox 复制来的 `ai_providers.baseUrl` 会带 Nox 的端口，脚本自动改成 AiMax 的。
 
 ## 会丢什么
 
-被丢弃的列都是**目标端 schema 里不存在的字段**，属于 AiGo 尚未实现的功能：
+被丢弃的列都是**目标端 schema 里不存在的字段**，属于 AiMax 尚未实现的功能：
 
 | 表 | 丢弃的列 | 影响 |
 |---|---|---|
@@ -136,9 +136,9 @@ am start -n com.aigo/com.nox.MainActivity
 
 ## 根本解法
 
-长期看应该把上游 65~68 的迁移合入 AiGo，让两边 schema 一致。做完后本脚本就不再需要（但仍可用于防意外）。
+长期看应该把上游 65~68 的迁移合入 AiMax，让两边 schema 一致。做完后本脚本就不再需要（但仍可用于防意外）。
 
-见 `memory/aigo-project.md` 的「待办事项 → P0」。
+见 `memory/aimax-project.md` 的「待办事项 → P0」。
 
 ## 踩过的坑
 

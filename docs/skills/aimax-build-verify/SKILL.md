@@ -1,11 +1,11 @@
 ---
-name: aigo-build-verify
-description: AiGo（Android 应用，Nox 的 fork，applicationId com.aigo）的编译与验证流程：为什么必须在 /tmp 主副本里编译、实测耗时基线、Gradle 参数取舍、常见报错对照。改动 .kt/.kts/Manifest 后做冒烟编译时使用。
+name: aimax-build-verify
+description: AiMax（Android 应用，Nox 的 fork，applicationId com.aimax）的编译与验证流程：为什么必须在 /tmp 主副本里编译、实测耗时基线、Gradle 参数取舍、常见报错对照。改动 .kt/.kts/Manifest 后做冒烟编译时使用。
 ---
 
-# AiGo 编译与验证
+# AiMax 编译与验证
 
-## 一、核心结论：源码在 FUSE，编译在 /root/.aigo-build
+## 一、核心结论：源码在 FUSE，编译在 /root/.aimax-build
 
 `~/workspace` 是 App 通过 **FUSE** 暴露给容器的持久化目录。它的痛点是**元数据操作**，不是带宽：
 
@@ -19,14 +19,14 @@ description: AiGo（Android 应用，Nox 的 fork，applicationId com.aigo）的
 
 Kotlin 编译要遍历并产出 5000+ 个 class，在 workspace 里跑 `:app:compileUniversalDebugKotlin` **30 分钟都跑不完**（表现为 daemon 几乎不占 CPU、`utime` 十几分钟只涨几秒）。同一任务在主副本里 1 分 30 秒完成。
 
-**所以：日常开发与编译都在 `/root/.aigo-build`，workspace 只作为「宿主可见的归档副本」。**
+**所以：日常开发与编译都在 `/root/.aimax-build`，workspace 只作为「宿主可见的归档副本」。**
 
 ## 二、两个位置
 
 | 用途 | 路径 | 宿主可见路径 |
 | --- | --- | --- |
-| 主副本（日常开发、编译） | `/root/.aigo-build` | 不可见，但持久化在 /data 分区 |
-| 源仓库（持久化、备份、分享） | `~/workspace/AiGo-Android源码仓库` | `/storage/emulated/0/Download/AiGo/AiGo开发/AiGo-Android源码仓库` |
+| 主副本（日常开发、编译） | `/root/.aimax-build` | 不可见，但持久化在 /data 分区 |
+| 源仓库（持久化、备份、分享） | `~/workspace/AiMax-Android源码仓库` | `/storage/emulated/0/Download/AiMax/AiMax开发/AiMax-Android源码仓库` |
 
 两处**都是持久化的**，重启不会丢，区别只在速度与可见性：
 
@@ -35,25 +35,25 @@ Kotlin 编译要遍历并产出 5000+ 个 class，在 workspace 里跑 `:app:com
 
 主副本为什么不用 `/tmp`：实测容器内 `/tmp` 与 `/` **确实是同一磁盘分区**（`df` 同为 `/dev/block/dm-37`，写 300 MB 后磁盘可用空间同步减少 300 MB），技术上也能持久。但 `/tmp` 语义上属于临时目录，宿主侧对它是否有清理策略不受我们控制，故放进 `/root` 下的自有目录，同样快且无被误清理的风险。
 
-`aigo push` 默认**只写回 git 认为有改动的文件**（实测 0.67 秒）。不要用整树写回：tar 打包全量到源仓库要 6 分钟。
+`aimax push` 默认**只写回 git 认为有改动的文件**（实测 0.67 秒）。不要用整树写回：tar 打包全量到源仓库要 6 分钟。
 
 仍需要 push 的原因不是「怕丢」，而是**只有源仓库在宿主存储上可见**。
 
-## 三、统一入口：`aigo` 命令
+## 三、统一入口：`aimax` 命令
 
-已装好 `/root/bin/aigo`：
+已装好 `/root/bin/aimax`：
 
 ```bash
-aigo status                        # 主副本分支/提交/改动
-aigo build                         # 默认 :app:compileUniversalDebugKotlin
-aigo build :app:assembleUniversalDebug
-aigo test                          # 单元测试
-aigo pull                          # 从源仓库重建主副本（约 1 分钟）
-aigo push                          # 把主副本改动写回源仓库（只写改动文件）
-aigo where                         # 打印两个位置
+aimax status                        # 主副本分支/提交/改动
+aimax build                         # 默认 :app:compileUniversalDebugKotlin
+aimax build :app:assembleUniversalDebug
+aimax test                          # 单元测试
+aimax pull                          # 从源仓库重建主副本（约 1 分钟）
+aimax push                          # 把主副本改动写回源仓库（只写改动文件）
+aimax where                         # 打印两个位置
 ```
 
-`aigo push` 默认只同步有改动的文件，当无改动时输出「无改动需要写回」。与 FUSE 打交道的通用技巧：**能少碰文件就少碰，一个文件一次 `cp` 远快于遍历后全量写**。
+`aimax push` 默认只同步有改动的文件，当无改动时输出「无改动需要写回」。与 FUSE 打交道的通用技巧：**能少碰文件就少碰，一个文件一次 `cp` 远快于遍历后全量写**。
 
 ## 四、实测耗时基线
 
@@ -68,7 +68,7 @@ aigo where                         # 打印两个位置
 | 在 workspace 里跑全量 | > 30 min（跑不完） |
 | 写回单个改动文件到 source | **0.67 s** |
 | 写回整棵树（tar 打包全量） | 6 min（不要用） |
-| 从零建立主副本（`aigo pull`） | 1 min 01 s |
+| 从零建立主副本（`aimax pull`） | 1 min 01 s |
 
 增量编译波动大是**宿主 CPU 过载**导致的，不是配置问题：`loadavg 17.6 / 6 核` 意味着每个核都在排队。连续跑三次无改动校验得到 38s → 24s → 22s，说明 daemon 预热后能稳定在 20 秒出头。
 
@@ -129,7 +129,7 @@ sh gradlew :app:assembleArmsoloDebug \
 
 ## 六、环境变量
 
-`aigo` 脚本已内置，手动执行时要自己 export：
+`aimax` 脚本已内置，手动执行时要自己 export：
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
@@ -178,7 +178,7 @@ print('新文案命中:', d.count('你的新文案'.encode()))"
 
 ## 八、职责边界：容器只做校验，APK 交给 CI
 
-不要在容器里出正式包：内存不足（release 的 R8 会 OOM）、签名密钥不应进容器、PRoot 下 AGP 的 apkzlib 删临时目录可能失败。正式包走 GitHub Actions（见 `aigo-release`）。
+不要在容器里出正式包：内存不足（release 的 R8 会 OOM）、签名密钥不应进容器、PRoot 下 AGP 的 apkzlib 删临时目录可能失败。正式包走 GitHub Actions（见 `aimax-release`）。
 
 ## 九、任务选择
 
@@ -199,7 +199,7 @@ App 写入的凭据 helper 靠 `includeIf "gitdir:/path/"` 绑定，**只对列�
 
 ```
 /root/workspace/          → 源仓库
-/root/.aigo-build/        → 主副本
+/root/.aimax-build/        → 主副本
 ```
 
 新增第三个工作目录时必须同步加一条，否则在那一目录里 `git fetch/push` 会报
@@ -229,7 +229,7 @@ printf "protocol=https\nhost=github.com\n\n" | ~/.nox/git-credential-nox get
 | `ln: .git: Permission denied` | FUSE 不支持创建符号链接。 |
 | `aapt2: cannot execute` | 用了 x86_64 版。确认 `aapt2FromMavenOverride` 指向 ARM64 版。 |
 | 在仓库外 `git credential fill` 报 `could not read Username` | helper 按目录生效，到仓库目录里再执行。 |
-| Gradle daemon 长时间不占 CPU | 在 workspace（FUSE）里编译。换到 `/root/.aigo-build`。 |
+| Gradle daemon 长时间不占 CPU | 在 workspace（FUSE）里编译。换到 `/root/.aimax-build`。 |
 | `Gradle build daemon disappeared` | daemon 被外部杀掉。重跑即可，缓存还在。 |
 | 锁文件冲突 | 删 `/root/.gradle-home/caches/*.lock`。 |
 | 增量编译忽快忽慢（47 s vs 5 min） | 宿主 CPU 过载，非配置问题。查 `/proc/loadavg`。 |
@@ -237,19 +237,19 @@ printf "protocol=https\nhost=github.com\n\n" | ~/.nox/git-credential-nox get
 ## 十二、提交前检查清单
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 
 # 1. 冒烟编译（改过 .kt / .kts / Manifest）
-aigo build
+aimax build
 
 # 2. 推送前单测
-aigo test
+aimax test
 
 # 3. 迁移对账（改过数据库 schema）
 python3 scripts/check_migrations.py
 
 # 4. 同步到宿主可见的源仓库
-aigo push
+aimax push
 ```
 
 只改 `.md`、资源文案时 1~3 可跳过，但第 4 步不能省。
@@ -259,7 +259,7 @@ aigo push
 ### 13.1 构建
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 
 # 日常自测：debug 包，固定版本号便于覆盖安装
 sh gradlew :app:assembleUniversalDebug \
@@ -286,7 +286,7 @@ system_server 无权读 FUSE 挂载的用户存储。正确做法是先复制到
 
 ```bash
 # 用 Root 通道，逐条执行（不支持管道/串联）
-cp /storage/emulated/0/Download/AiGo/AiGo开发/aigo-1.0.1-debug.apk /data/local/tmp/a.apk
+cp /storage/emulated/0/Download/AiMax/AiMax开发/aimax-1.0.1-debug.apk /data/local/tmp/a.apk
 chmod 644 /data/local/tmp/a.apk
 pm install -r /data/local/tmp/a.apk
 ```
@@ -294,7 +294,7 @@ pm install -r /data/local/tmp/a.apk
 或直接跑脚本：
 
 ```bash
-sh /root/.aigo-build/scripts/aigo-install.sh /storage/emulated/0/Download/AiGo/AiGo开发/aigo-1.0.1-debug.apk
+sh /root/.aimax-build/scripts/aimax-install.sh /storage/emulated/0/Download/AiMax/AiMax开发/aimax-1.0.1-debug.apk
 ```
 
 **容器内不能 `cp` 到 `/data/local/tmp`**（PRoot 看不到该路径），必须走 Root 通道。
@@ -317,7 +317,7 @@ sh /root/.aigo-build/scripts/aigo-install.sh /storage/emulated/0/Download/AiGo/A
 
 - 截图留证（关键界面）
 - 不通过项当场定位，不要攒到最后
-- 通过后同步源码到宿主仓库：`aigo push`
+- 通过后同步源码到宿主仓库：`aimax push`
 
 ### 13.5 数据备份（验收前必做）
 
@@ -325,8 +325,8 @@ sh /root/.aigo-build/scripts/aigo-install.sh /storage/emulated/0/Download/AiGo/A
 
 ```bash
 # Root 通道
-am force-stop com.aigo
-cp -r /data/user/0/com.aigo/databases /data/local/tmp/db-backup-$(date +%s)
+am force-stop com.aimax
+cp -r /data/user/0/com.aimax/databases /data/local/tmp/db-backup-$(date +%s)
 ```
 
 **不要用 `cp` 直接拷 WAL 模式主库**——必须连 `-wal`/`-shm` 一起，或用 `VACUUM INTO` 导出单文件。

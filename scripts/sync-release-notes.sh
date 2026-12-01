@@ -27,7 +27,7 @@ for arg in "$@"; do
   esac
 done
 
-REPO="steveneng2020/AiGo"
+REPO="steveneng2020/AiMax"
 CREDS="${HOME}/.nox/git-credentials"
 API="https://api.github.com/repos/${REPO}"
 

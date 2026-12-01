@@ -177,7 +177,7 @@ class BackupViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     file.outputStream().buffered().use { backupManager.export(pw, _exportOptions.value, it) }
                 }
-                val name = "aigo-backup-${fileTimestamp()}.tar.gz"
+                val name = "aimax-backup-${fileTimestamp()}.tar.gz"
                 val result = withContext(Dispatchers.IO) {
                     runCatching { targetRepository.storageFor(target).upload(name, file).getOrThrow() }
                 }

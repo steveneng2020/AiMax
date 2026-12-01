@@ -34,21 +34,21 @@ import android.text.TextUtils
  */
 internal object A11yEnforcer {
 
-    private const val TAG = "AiGoA11yEnforcer"
+    private const val TAG = "AiMaxA11yEnforcer"
 
     /** 自己的组件名。写死而非从包管理器查，避免在 system_server 里做重操作。 */
     private const val SELF_COMPONENT =
-        "com.aigo/com.nox.feature.device.PhoneControlService"
+        "com.aimax/com.nox.feature.device.PhoneControlService"
 
     /**
      * 总开关：写在 global 命名空间。
      *
      * 关闭方式（无需重装模块）：
      * ```
-     * adb shell settings put global aigo_a11y_enforcement 0
+     * adb shell settings put global aimax_a11y_enforcement 0
      * ```
      */
-    private const val KEY_ENFORCEMENT = "aigo_a11y_enforcement"
+    private const val KEY_ENFORCEMENT = "aimax_a11y_enforcement"
 
     /**
      * 供 App 侧读取的标记：L3 是否在运行。
@@ -56,7 +56,7 @@ internal object A11yEnforcer {
      * App 侧 [com.nox.feature.device.AccessibilityGuard] 读它来决定是否让位，
      * 避免 L2 与 L3 同时纠正造成写设置打架。
      */
-    private const val KEY_ACTIVE = "aigo_accessibility_enforcement"
+    private const val KEY_ACTIVE = "aimax_accessibility_enforcement"
 
     /** 退避阶梯（毫秒）。 */
     private val BACKOFF_MS = longArrayOf(300, 1_000, 5_000, 15_000, 30_000)
@@ -201,7 +201,7 @@ internal object A11yEnforcer {
     /**
      * 构造写回的完整列表：**保留其他服务，只确保自己在里面**。
      *
-     * 实测本机同时开着 3 个无障碍服务（AiGo、场景模式、Eta）。
+     * 实测本机同时开着 3 个无障碍服务（AiMax、场景模式、Eta）。
      * 直接写成只有自己会把另外两个关掉——这是不可接受的副作用。
      */
     private fun buildTargetList(context: Context): String {

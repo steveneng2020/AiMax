@@ -16,7 +16,7 @@ K1 字符串资源存在 ≠ 功能存在
    v1.0.0 就发布了。检查方式见 check_changelog_claims.py。
 
 K2 正则搜不到就判定「没有」
-   我搜 `tool.*[Dd]uration` 返回空，就断定「AiGo 没有工具耗时字段」。
+   我搜 `tool.*[Dd]uration` 返回空，就断定「AiMax 没有工具耗时字段」。
    实际字段叫 toolMillis，链路完整。→ 本脚本对「缺失」类断言要求多写法覆盖。
 
 K3 重复实现既有能力
@@ -166,7 +166,7 @@ def k6_todo_closure_rules(c: Checker):
 
 
 def k2_missing_claim_interlock(c: Checker):
-    """K2：提醒——凡在文档里写「AiGo 没有 X」的结论，必须附检索方式。
+    """K2：提醒——凡在文档里写「AiMax 没有 X」的结论，必须附检索方式。
 
     这条无法自动判定对错，只做可见性提醒：把结论列出来，让人有机会反驳。
     """
@@ -181,7 +181,7 @@ def k2_missing_claim_interlock(c: Checker):
             except OSError:
                 continue
             for ln, line in enumerate(text.splitlines(), 1):
-                if re.search(r"(AiGo|本项目)\s*(都|完全|确实)?\s*(没有|未实现|缺失)", line):
+                if re.search(r"(AiMax|本项目)\s*(都|完全|确实)?\s*(没有|未实现|缺失)", line):
                     hits.append(f"{f.relative_to(ROOT)}:{ln}: {line.strip()[:80]}")
 
     if hits:

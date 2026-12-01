@@ -1,5 +1,5 @@
 #!/bin/sh
-# AiGo 构建与同步入口。
+# AiMax 构建与同步入口。
 #
 # 为什么有「主副本」这个概念（实测数据，2026-11-21，宿主 6 核持续高负载）：
 #   workspace 是 App 通过 FUSE 暴露的持久化目录，瓶颈在元数据而非带宽：
@@ -9,30 +9,30 @@
 #   Kotlin 编译要产出 5000+ class，在 workspace 里跑 30 分钟跑不完。
 #   因此：日常开发/编译都在主副本，workspace 只作归档与宿主可见副本。
 #
-# 主副本为什么放在 /root/.aigo-build 而不是 /tmp：
+# 主副本为什么放在 /root/.aimax-build 而不是 /tmp：
 #   实测容器内 /tmp 与 / 是同一个磁盘分区（df 同为 /dev/block/dm-37，
 #   写 300MB 磁盘可用空间同步减少 300MB），本可持久；但 /tmp 语义上属于
 #   临时目录，且宿主侧对该路径的清理策略不受我们控制。放进 /root 下的
 #   自有目录，既在同一磁盘（同样快）又不会被任何清理规则误伤。
 #
 # 用法：
-#   aigo status             看主副本状态
-#   aigo pull               从源仓库重建主副本（首次或换设备，约 1 分钟）
-#   aigo push [files...]    把改动写回源仓库（默认只写 git 认为有改动的文件）
-#   aigo build [task]       在主副本编译（默认冒烟编译）
-#   aigo apk                出可安装的 debug 包（最快，无需 R8）
-#   aigo fast               出 release 包但跳过 R8（快 3~5 分钟，仅自测）
-#   aigo test               跑单测（按改动筛测试类，快）
-#   aigo test --all         跑全量单测（143 个类，8~9 分钟）
-#   aigo gate [--fast]      跑完整门禁（敏感信息/迁移/品牌/编译/单测）
-#   aigo release-check      检查并清理会污染 versionName 的临时 tag
-#   aigo sync-archive      把归档副本快进到主副本 HEAD（秒级，手机 Git 面板立即可见）
-#   aigo clean-shots       归档验收截图到 验收截图/<日期>/，并清理 7 天前的旧归档
-#   aigo verify-push       确认本次 push 确实产生了 workflow run（防半成功推送）
-#   aigo sync-fuse         整目录覆盖重建归档副本（5~10 分钟，换设备/重建时用）
-#   aigo lock [status]      查看/管理构建锁（并发会在 acquire 时被拒）
-#   aigo watch [show|tail]  看子代理进度（派完就 cat 一眼，别等它主动说话）
-#   aigo where              打印两个位置
+#   aimax status             看主副本状态
+#   aimax pull               从源仓库重建主副本（首次或换设备，约 1 分钟）
+#   aimax push [files...]    把改动写回源仓库（默认只写 git 认为有改动的文件）
+#   aimax build [task]       在主副本编译（默认冒烟编译）
+#   aimax apk                出可安装的 debug 包（最快，无需 R8）
+#   aimax fast               出 release 包但跳过 R8（快 3~5 分钟，仅自测）
+#   aimax test               跑单测（按改动筛测试类，快）
+#   aimax test --all         跑全量单测（143 个类，8~9 分钟）
+#   aimax gate [--fast]      跑完整门禁（敏感信息/迁移/品牌/编译/单测）
+#   aimax release-check      检查并清理会污染 versionName 的临时 tag
+#   aimax sync-archive      把归档副本快进到主副本 HEAD（秒级，手机 Git 面板立即可见）
+#   aimax clean-shots       归档验收截图到 验收截图/<日期>/，并清理 7 天前的旧归档
+#   aimax verify-push       确认本次 push 确实产生了 workflow run（防半成功推送）
+#   aimax sync-fuse         整目录覆盖重建归档副本（5~10 分钟，换设备/重建时用）
+#   aimax lock [status]      查看/管理构建锁（并发会在 acquire 时被拒）
+#   aimax watch [show|tail]  看子代理进度（派完就 cat 一眼，别等它主动说话）
+#   aimax where              打印两个位置
 #
 # 实测耗时（宿主 6 核持续高负载下）：
 #   无改动校验（daemon 预热 + 配置缓存命中）  22 ~ 24 s
@@ -43,8 +43,8 @@
 
 set -u
 
-SRC="${AIGO_SRC:-/root/workspace/AiGo-Android源码仓库}"
-MAIN="${AIGO_MAIN:-/root/.aigo-build}"
+SRC="${AIMAX_SRC:-/root/workspace/AiMax-Android源码仓库}"
+MAIN="${AIMAX_MAIN:-/root/.aimax-build}"
 
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
 export ANDROID_HOME=/opt/android-sdk
@@ -73,7 +73,7 @@ cmd_pull() {
     main_head=$(git -C "$MAIN" rev-parse HEAD 2>/dev/null || true)
     if [ -n "$main_head" ] && ! git -C "$SRC" cat-file -e "$main_head" 2>/dev/null; then
       die "源仓库缺少主副本 HEAD(${main_head%??????????????????????????????})，拒绝重建。
-  先把主副本推过去: aigo sync-fuse"
+  先把主副本推过去: aimax sync-fuse"
     fi
   fi
 
@@ -102,14 +102,14 @@ cmd_push() {
   done
 
   # push 会触发 pre-push 单测，同样需要独占构建资源。
-  sh "$MAIN/scripts/build-lock.sh" acquire "aigo push $*" || exit 1
+  sh "$MAIN/scripts/build-lock.sh" acquire "aimax push $*" || exit 1
   trap 'rc=$?; sh "$MAIN/scripts/build-lock.sh" release; exit $rc' EXIT INT TERM
 
   echo "从主副本直接推送 $MAIN"
   # shellcheck disable=SC2086
   git push origin HEAD $git_args || die "推送失败"
   # 推完立刻同步归档副本：手机 Git 面板看的是 $SRC，不同步就看不到新提交。
-  cmd_sync_archive || echo "（归档副本同步失败，可稍后手动 aigo sync-archive）"
+  cmd_sync_archive || echo "（归档副本同步失败，可稍后手动 aimax sync-archive）"
   # 顺带把 CLAUDE.md 与技能拷到 docs/，让规则变更也随推送落到宿主可见处。
   cmd_sync_rules
   # 闭环：确认触发 + 等结果（带 --wait 时）。
@@ -153,7 +153,7 @@ cmd_verify_push() {
   case $rc in
     0) return 0 ;;
     2)
-      echo "  （无法查询 Actions，可能限流；稍后 aigo verify-push --wait）"
+      echo "  （无法查询 Actions，可能限流；稍后 aimax verify-push --wait）"
       return 0
       ;;
     *)
@@ -161,11 +161,11 @@ cmd_verify_push() {
         echo "  [WARN] push 事件可能未投递（远端 ref 已更新但无 run）"
         echo "         处理：Actions 页手动 Run workflow，或改动一行再推一次"
       elif echo "$out" | grep -q PENDING; then
-        echo "  [WARN] 还有 run 在跑，稍后复查：aigo verify-push --wait"
+        echo "  [WARN] 还有 run 在跑，稍后复查：aimax verify-push --wait"
       else
         echo "  [FAIL] workflow 运行失败，处置："
-        echo "         1) 看失败步骤：aigo logs <run_id>"
-        echo "         2) 本地复现：aigo test / aigo build"
+        echo "         1) 看失败步骤：aimax logs <run_id>"
+        echo "         2) 本地复现：aimax test / aimax build"
         echo "         3) 修完再推；不要因为 CI 红就跳过"
       fi
       return 1
@@ -181,7 +181,7 @@ cmd_sync_fuse() {
   echo "同步 $MAIN -> $SRC（约 5~10 分钟，FUSE 元数据慢）"
   # 排除 gitignore 里的内容（design-demos、__pycache__ 等），源仓库只放受版本管理的文件。
   # 注意 --exclude 必须写在 . 之前，且要匹配 ./ 前缀。
-  tar -cf /tmp/aigo-fuse.tar -C "$MAIN" --exclude=./build --exclude=./app/build \
+  tar -cf /tmp/aimax-fuse.tar -C "$MAIN" --exclude=./build --exclude=./app/build \
       --exclude=./.gradle --exclude=./local.properties \
       --exclude=./design-demos --exclude='./scripts/__pycache__' \
       --exclude='./app/build' . 2>/dev/null || die "打包失败"
@@ -192,8 +192,8 @@ cmd_sync_fuse() {
   # 是过期内容（曾因此误以为最新提交停在 7 小时前）。
   rm -rf "$SRC"
   mkdir -p "$SRC"
-  tar -xf /tmp/aigo-fuse.tar -C "$SRC" || die "解包失败"
-  rm -f /tmp/aigo-fuse.tar
+  tar -xf /tmp/aimax-fuse.tar -C "$SRC" || die "解包失败"
+  rm -f /tmp/aimax-fuse.tar
   echo "完成"
 }
 
@@ -255,10 +255,10 @@ cmd_release_check() {
 }
 
 cmd_build() {
-  [ -d "$MAIN" ] || die "主副本不存在，先执行: aigo pull"
+  [ -d "$MAIN" ] || die "主副本不存在，先执行: aimax pull"
   # 构建互斥：并发会互相 --stop、共用 app/build，产物不可信（一天踩过 4 次）。
   # 锁在实践中比文档有效——规则写在天上，脚本拦在面前。
-  sh "$MAIN/scripts/build-lock.sh" acquire "aigo build $*" || exit 1
+  sh "$MAIN/scripts/build-lock.sh" acquire "aimax build $*" || exit 1
   # trap 里显式保留退出码：直接 trap 'release' EXIT 会让 shell 用 trap 命令的
   # 退出码覆盖真实结果，导致构建失败也报 exit 0。
   trap 'rc=$?; sh "$MAIN/scripts/build-lock.sh" release; exit $rc' EXIT INT TERM
@@ -367,12 +367,12 @@ check_changelog_ready() {
 
 # 出包后统一命名与归档。
 #
-# 目录：/storage/emulated/0/Download/AiGo/AiGo开发/build-output（容器内即 ~/workspace/build-output）
-# 命名：AiGo-<类别>-<版本号>-<构建日期>-<更新摘要>.apk
+# 目录：/storage/emulated/0/Download/AiMax/AiMax开发/build-output（容器内即 ~/workspace/build-output）
+# 命名：AiMax-<类别>-<版本号>-<构建日期>-<更新摘要>.apk
 #   <类别>：debug（测试包）/ release（正式包）
 #   <构建日期>：YYYYMMDD-HHMM
 #   <更新摘要>：取 CHANGELOG 对应版本首条要点，没有则退回提交标题
-# 例：AiGo-debug-1.0.1-20261123-0215-插件导出与图标修复.apk
+# 例：AiMax-debug-1.0.1-20261123-0215-插件导出与图标修复.apk
 copy_apk() {
   flavor="${1:-armsolo}"
   build="${2:-debug}"
@@ -415,7 +415,7 @@ print(s[:16])
 ' 2>/dev/null)
   [ -n "$summary" ] || summary="update"
 
-  # 统一输出目录：宿主 /storage/emulated/0/Download/AiGo/AiGo开发/build-output
+  # 统一输出目录：宿主 /storage/emulated/0/Download/AiMax/AiMax开发/build-output
   # 容器内同路径即 ~/workspace/build-output。
   outdir="$HOME/workspace/build-output"
   mkdir -p "$outdir"
@@ -425,7 +425,7 @@ print(s[:16])
   #   debug   —— 只保留同版本最新一份，避免目录堆出多个同版本测试包分不清。
   ver_core=$(printf '%s' "$ver" | sed 's/-.*$//')
   if [ "$build" = "debug" ]; then
-    for old in "$outdir"/AiGo-*-"$ver_core"-debug-*.apk; do
+    for old in "$outdir"/AiMax-*-"$ver_core"-debug-*.apk; do
       [ -f "$old" ] && rm -f "$old" && echo "清理同版本旧测试包: $(basename "$old")"
     done
   fi
@@ -439,10 +439,10 @@ print(s[:16])
   # 多 ABI 时用 - 连接，保持文件名可读：arm64-v8a + x86_64 -> arm64-v8a+x86_64
   abi=$(printf '%s' "$abi" | tr ' ' '+')
 
-  # 命名规则：AiGo-<abi>-<版本>-<摘要>-<构建日期>.apk
+  # 命名规则：AiMax-<abi>-<版本>-<摘要>-<构建日期>.apk
   # 类别（debug/release）放在摘要前作为“摘要”的前缀，
   # 这样既符合规则又能直接用文件名区分测试包与正式包。
-  out="$outdir/AiGo-${abi}-${ver}-${build}-${summary}-${stamp}.apk"
+  out="$outdir/AiMax-${abi}-${ver}-${build}-${summary}-${stamp}.apk"
   cp "$src" "$out" && echo "产物: $out"
 }
 
@@ -463,7 +463,7 @@ cmd_status() {
 
 # 整理真机验收产物：把根目录散落的截图与临时库副本收进验收截图/。
 #
-# 验收时用 adb/root 截图会直接落在 AiGo开发/ 根目录（容器内 ~/workspace），
+# 验收时用 adb/root 截图会直接落在 AiMax开发/ 根目录（容器内 ~/workspace），
 # 一轮下来几十个 v1.png/w2.png 堆在根目录，与 build-output、源码仓库混在一起。
 # 按日期分子目录归档，保留最近 N 天，更早的清掉。
 cmd_clean_shots() {
@@ -482,8 +482,8 @@ cmd_clean_shots() {
   done
   [ "$moved" -gt 0 ] && echo "已归档 $moved 个文件到 $dest"
 
-  # 清理 N 天前的归档（默认 7 天，可用 AIGO_SHOT_KEEP_DAYS 覆盖）
-  keep=${AIGO_SHOT_KEEP_DAYS:-7}
+  # 清理 N 天前的归档（默认 7 天，可用 AIMAX_SHOT_KEEP_DAYS 覆盖）
+  keep=${AIMAX_SHOT_KEEP_DAYS:-7}
   cutoff=$(date -d "-$keep days" +%Y%m%d 2>/dev/null || echo "")
   if [ -n "$cutoff" ]; then
     removed=0
@@ -508,7 +508,7 @@ cmd_clean_shots() {
 
 cmd_where() {
   echo "源仓库（持久化，宿主可见）:"; echo "  $SRC"
-  echo "  宿主: /storage/emulated/0/Download/AiGo/AiGo开发/AiGo-Android源码仓库"
+  echo "  宿主: /storage/emulated/0/Download/AiMax/AiMax开发/AiMax-Android源码仓库"
   echo "主副本（持久化，日常开发与编译）:"; echo "  $MAIN"
 }
 

@@ -1,13 +1,13 @@
 #!/system/bin/sh
-# AiGo 构建产物安装脚本（在宿主 Android 上以 root 执行）
+# AiMax 构建产物安装脚本（在宿主 Android 上以 root 执行）
 #
 # 解决的核心问题：pm install 直接读 /storage/emulated/0 下的 APK 会因 SELinux
 # 被拒（system_server 无权读 u:object_r:fuse:s0），必须先把文件复制到
 # /data/local/tmp 再装。
 #
 # 用法：
-#   sh aigo-install.sh <apk 路径>
-#   sh aigo-install.sh /storage/emulated/0/Download/AiGo/AiGo开发/app-debug.apk
+#   sh aimax-install.sh <apk 路径>
+#   sh aimax-install.sh /storage/emulated/0/Download/AiMax/AiMax开发/app-debug.apk
 
 set -e
 
@@ -36,4 +36,4 @@ echo "==> 清理临时文件"
 rm -f "$TMP"
 
 echo "==> 已安装版本"
-dumpsys package com.aigo | grep -E "versionName|versionCode" | head -2
+dumpsys package com.aimax | grep -E "versionName|versionCode" | head -2

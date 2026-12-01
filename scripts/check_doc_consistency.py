@@ -55,8 +55,8 @@ FORCE_OK = re.compile(r"必须(写明|包含|做到|验证)|禁止事项|禁令"
 
 def docs() -> list[pathlib.Path]:
     out = [ROOT / "CLAUDE.md"]
-    for name in ["aigo-dev-workflow", "aigo-build-verify", "aigo-release",
-                 "aigo-upstream-sync", "aigo-branding"]:
+    for name in ["aimax-dev-workflow", "aimax-build-verify", "aimax-release",
+                 "aimax-upstream-sync", "aimax-branding"]:
         p = SKILLS / name / "SKILL.md"
         if p.is_file():
             out.append(p)

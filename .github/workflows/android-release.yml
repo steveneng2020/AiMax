@@ -284,8 +284,8 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.AICODE_KEYSTORE_BASE64 }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > app/aicode.jks
-          echo "keystore restored ($(stat -c%s app/aicode.jks) bytes)"
+          echo "$KEYSTORE_BASE64" | base64 -d > app/aimax.jks
+          echo "keystore restored ($(stat -c%s app/aimax.jks) bytes)"
 
       - name: Generate keystore.properties
         env:
@@ -294,7 +294,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.AICODE_KEY_PASSWORD }}
         run: |
           cat > app/keystore.properties <<EOF
-          storeFile=aicode.jks
+          storeFile=aimax.jks
           storePassword=$KEYSTORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
@@ -320,7 +320,7 @@ jobs:
           ./gradlew :app:${{ matrix.gradle }} --stacktrace \
             -PversionNameOverride="$VERSION"
 
-      # 重命名：AiGo-<abi>-<versionName>-<更新摘要>.apk
+      # 重命名：AiMax-<abi>-<versionName>-<更新摘要>.apk
       # 版本取自 APK 自身（aapt2 dump badging），不依赖 tag 命名习惯。
       # 摘要取 tag 注释首行，其次提交标题，用独立脚本安全化（避免内联 python 破坏 YAML）。
       - name: Rename APK
@@ -363,13 +363,13 @@ jobs:
 
           # 资产名带 -vc<versionCode>：GitHub 的 REST 接口未登录时按 IP 限 60 次/小时，
           # 配额耗尽后应用只能靠 releases.atom 这种网页通道兜底，而 atom 会把正文里的
-          # <!-- aigo-versionCode:N --> 注释剥掉。文件名不受任何限流影响，
+          # <!-- aimax-versionCode:N --> 注释剥掉。文件名不受任何限流影响，
           # 把版本码直接写进去，兜底通道也能识别「同版本号重发的修复版」。
           VC=$(git rev-list --count HEAD)
           if [[ -n "$SUMMARY" ]]; then
-            out="dist/AiGo-${{ matrix.abi }}-${VERSION_NAME}-vc${VC}-${SUMMARY}-${BUILD_DATE}.apk"
+            out="dist/AiMax-${{ matrix.abi }}-${VERSION_NAME}-vc${VC}-${SUMMARY}-${BUILD_DATE}.apk"
           else
-            out="dist/AiGo-${{ matrix.abi }}-${VERSION_NAME}-vc${VC}-${BUILD_DATE}.apk"
+            out="dist/AiMax-${{ matrix.abi }}-${VERSION_NAME}-vc${VC}-${BUILD_DATE}.apk"
           fi
           cp "$SRC" "$out"
           echo "packaged $out"
@@ -378,7 +378,7 @@ jobs:
           # 往返后 "发布前校验-tag-可用性" 变成 "-.-tag-.-.-versionName-"）。
           # 因此 artifact 内统一用 ASCII 名，真实文件名记在 MANIFEST 里，
           # release 阶段按映射还原。
-          ascii="AiGo-${{ matrix.abi }}-${VERSION_NAME}.apk"
+          ascii="AiMax-${{ matrix.abi }}-${VERSION_NAME}.apk"
           cp "$SRC" "dist/$ascii"
           # MANIFEST 内容也会被 artifact 往返改写（实测中文变成 '-'），
           # 所以真实文件名先 URL 编码成纯 ASCII 再落盘，读取端解码还原。
@@ -395,9 +395,9 @@ jobs:
           if [[ "${{ matrix.flavor }}" == "universal" ]]; then
             MAPPING="app/build/outputs/mapping/universalRelease/mapping.txt"
             if [[ -f "$MAPPING" ]]; then
-              gzip -c "$MAPPING" > "dist/AiGo-universal-${VERSION_NAME}-mapping.txt.gz"
-              enc=$(printf '%s' "AiGo-universal-${VERSION_NAME}-mapping.txt.gz" | python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')
-              printf '%s\t%s\n' "AiGo-universal-${VERSION_NAME}-mapping.txt.gz" "$enc" >> "dist/MANIFEST.txt"
+              gzip -c "$MAPPING" > "dist/AiMax-universal-${VERSION_NAME}-mapping.txt.gz"
+              enc=$(printf '%s' "AiMax-universal-${VERSION_NAME}-mapping.txt.gz" | python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')
+              printf '%s\t%s\n' "AiMax-universal-${VERSION_NAME}-mapping.txt.gz" "$enc" >> "dist/MANIFEST.txt"
               echo "packaged mapping"
             fi
           fi
@@ -531,7 +531,7 @@ jobs:
           # 为什么用注释：GitHub 渲染 Markdown 时注释不显示，用户在 Release
           # 页面看不到这一行；但 API 返回的 body 里原样保留，客户端正则可读。
           version_code=$(git rev-list --count HEAD)
-          notes=$(printf '<!-- aigo-versionCode:%s -->\n%s' "$version_code" "$notes")
+          notes=$(printf '<!-- aimax-versionCode:%s -->\n%s' "$version_code" "$notes")
           echo "release body versionCode = $version_code"
 
           delimiter="EOF_$(date +%s)"
@@ -565,13 +565,13 @@ jobs:
           target_commitish: ${{ github.sha }}
           # 即使意外重跑也绝不覆盖已有同名资产。
           overwrite_files: false
-          name: AiGo ${{ steps.tag.outputs.tag }} — ${{ steps.changelog.outputs.date }}
+          name: AiMax ${{ steps.tag.outputs.tag }} — ${{ steps.changelog.outputs.date }}
           body: ${{ steps.changelog.outputs.body }}
           prerelease: ${{ steps.prerelease.outputs.is_prerelease }}
           files: |
-            dist/AiGo-universal-*.apk
-            dist/AiGo-arm64-*.apk
-            dist/AiGo-x86_64-*.apk
-            dist/AiGo-universal-*mapping*.gz
+            dist/AiMax-universal-*.apk
+            dist/AiMax-arm64-*.apk
+            dist/AiMax-x86_64-*.apk
+            dist/AiMax-universal-*mapping*.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

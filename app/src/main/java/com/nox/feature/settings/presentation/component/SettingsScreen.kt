@@ -152,7 +152,7 @@ import com.nox.feature.terminal.data.repository.TerminalSettings
 import com.nox.feature.terminal.presentation.component.TerminalSettingsSheet
 
 /** 使用手册在线文档站地址。 */
-private const val USER_GUIDE_DOCS_URL = "https://github.com/steveneng2020/AiGo/tree/main/docs-site/docs"
+private const val USER_GUIDE_DOCS_URL = "https://github.com/steveneng2020/AiMax/tree/main/docs-site/docs"
 
 /** 导出插件时用户还没选过保存目录的信号值（不是真的错误信息）。 */
 private const val PENDING_DIR_PICK = "\u0000pending-dir-pick"

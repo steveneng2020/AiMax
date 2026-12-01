@@ -17,7 +17,7 @@ import javax.inject.Singleton
  *
  * 导出位置：首次导出时让用户选一次（SAF 目录选择器），选定后记住；
  * 之后直接存到该目录，不再反复弹窗。用户可在插件设置里重选。
- * 未选过时退回默认的 Download/AiGo/AiGo开发/导出插件。
+ * 未选过时退回默认的 Download/AiMax/AiMax开发/导出插件。
  */
 @Singleton
 class PluginPackageExporter @Inject constructor(
@@ -26,7 +26,7 @@ class PluginPackageExporter @Inject constructor(
     private companion object {
         const val PREFS = "plugin_export_prefs"
         const val KEY_DIR_URI = "export_dir_uri"
-        const val DEFAULT_SUBDIR = "AiGo/AiGo开发/导出插件"
+        const val DEFAULT_SUBDIR = "AiMax/AiMax开发/导出插件"
     }
 
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

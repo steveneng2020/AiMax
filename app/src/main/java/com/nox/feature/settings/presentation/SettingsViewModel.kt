@@ -414,7 +414,7 @@ class SettingsViewModel @Inject constructor(
         const val MAX_LOG_LINES = 1200
 
         /** 正式包的 applicationId：只有它能应用内覆盖安装 GitHub Releases 里的包。 */
-        const val RELEASE_APPLICATION_ID = "com.aigo"
+        const val RELEASE_APPLICATION_ID = "com.aimax"
         const val CALLS_PAGE_SIZE = 10
         const val STATS_PAGE_SIZE = 5
         /** 背景透明度停止拖动后的落盘延迟。 */
@@ -1961,7 +1961,7 @@ class SettingsViewModel @Inject constructor(
             val result = apkDownloader.download(
                 url = asset.url,
                 mirror = updateCheckSettingsRepository.downloadMirror,
-                fileName = "aigo-${target.latestTag}.apk",
+                fileName = "aimax-${target.latestTag}.apk",
                 expectedSize = asset.size,
                 expectedSha256 = asset.sha256
             ) { downloaded, total ->

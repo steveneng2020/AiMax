@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compatibility shim: all gate checks are implemented in run_quality_gate.py.
 set -eu
-MAIN="${AIGO_MAIN:-/root/.aigo-build}"
+MAIN="${AIMAX_MAIN:-/root/.aimax-build}"
 cd "$MAIN"
 run_tests=1
 run_compile=1

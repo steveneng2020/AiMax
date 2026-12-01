@@ -97,7 +97,7 @@ class AtomFeedParseTest {
  * 资产名 → versionCode 解析测试。
  *
  * 这是 atom 兜底通道仍能区分「同版本号修复版」的关键：atom 会剥掉正文里的
- * `<!-- aigo-versionCode:N -->` 注释，但资产文件名不受限流影响，
+ * `<!-- aimax-versionCode:N -->` 注释，但资产文件名不受限流影响，
  * CI 已把 `-vc<N>` 编进名字（见 android-release.yml）。
  * 这条链路一旦断，装了旧包的用户就永远收不到修复版提示。
  */
@@ -105,26 +105,26 @@ class AssetNameVersionCodeTest {
 
     @Test
     fun parsesVersionCodeFromArm64Asset() {
-        val html = """<a href="/x/AiGo-arm64-1.0.7-vc197-20261129.apk">AiGo-arm64-1.0.7-vc197-20261129.apk</a>"""
+        val html = """<a href="/x/AiMax-arm64-1.0.7-vc197-20261129.apk">AiMax-arm64-1.0.7-vc197-20261129.apk</a>"""
         assertEquals(197, parseVersionCodeFromAssetName(html))
     }
 
     @Test
     fun parsesVersionCodeWithSummarySegment() {
-        val html = """href="/x/AiGo-arm64-1.0.7-vc197-fix-update-20261129.apk"""
+        val html = """href="/x/AiMax-arm64-1.0.7-vc197-fix-update-20261129.apk"""
         assertEquals(197, parseVersionCodeFromAssetName(html))
     }
 
     @Test
     fun parsesFromUniversalAndX8664() {
-        assertEquals(198, parseVersionCodeFromAssetName("AiGo-universal-1.0.7-vc198-20261129.apk"))
-        assertEquals(199, parseVersionCodeFromAssetName("AiGo-x86_64-1.0.7-vc199-20261129.apk"))
+        assertEquals(198, parseVersionCodeFromAssetName("AiMax-universal-1.0.7-vc198-20261129.apk"))
+        assertEquals(199, parseVersionCodeFromAssetName("AiMax-x86_64-1.0.7-vc199-20261129.apk"))
     }
 
     /** 旧格式（无 -vc 段）必须返回 null，让调用方退化为只比 versionName，不能误报。 */
     @Test
     fun returnsNullForLegacyAssetName() {
-        assertNull(parseVersionCodeFromAssetName("AiGo-arm64-1.0.7-20261129.apk"))
+        assertNull(parseVersionCodeFromAssetName("AiMax-arm64-1.0.7-20261129.apk"))
     }
 
     @Test
@@ -132,16 +132,16 @@ class AssetNameVersionCodeTest {
         assertNull(parseVersionCodeFromAssetName(""))
         assertNull(parseVersionCodeFromAssetName("<html>no assets here</html>"))
         // mapping 文件不是 apk，不该被当成资产
-        assertNull(parseVersionCodeFromAssetName("AiGo-universal-1.0.7-mapping.txt.gz"))
+        assertNull(parseVersionCodeFromAssetName("AiMax-universal-1.0.7-mapping.txt.gz"))
     }
 
     /** 一个页面里有多个架构的资产时，取到的是同一个 versionCode（同一版必然一致）。 */
     @Test
     fun multipleArchAssetsYieldSameCode() {
         val html = """
-            AiGo-arm64-1.0.7-vc197-20261129.apk
-            AiGo-universal-1.0.7-vc197-20261129.apk
-            AiGo-x86_64-1.0.7-vc197-20261129.apk
+            AiMax-arm64-1.0.7-vc197-20261129.apk
+            AiMax-universal-1.0.7-vc197-20261129.apk
+            AiMax-x86_64-1.0.7-vc197-20261129.apk
         """.trimIndent()
         assertEquals(197, parseVersionCodeFromAssetName(html))
     }

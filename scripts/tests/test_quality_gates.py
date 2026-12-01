@@ -44,7 +44,7 @@ class ReleaseMetadataTests(unittest.TestCase):
         entries = [("v1.0.7", checker.date(2026, 11, 30))]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            (path / "AiGo-arm64-v8a-1.0.7-release-notes-20261129.apk").touch()
+            (path / "AiMax-arm64-v8a-1.0.7-release-notes-20261129.apk").touch()
             errors = checker.validate_archive(entries, path)
             self.assertEqual(1, len(errors))
             self.assertIn("20261130", errors[0])

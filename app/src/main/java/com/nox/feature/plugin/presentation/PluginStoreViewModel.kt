@@ -399,7 +399,7 @@ class PluginStoreViewModel @Inject constructor(
                 val dir = android.os.Environment.getExternalStoragePublicDirectory(
                     android.os.Environment.DIRECTORY_DOWNLOADS
                 )
-                val target = File(File(dir, "AiGo"), "$safeId-${downloaded.asset.version}.zip")
+                val target = File(File(dir, "AiMax"), "$safeId-${downloaded.asset.version}.zip")
                 target.parentFile?.mkdirs()
                 downloaded.file.copyTo(target, overwrite = true)
                 target

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "CHANGELOG.md"
 HEADER = re.compile(r"^## (v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) — (\d{4}-\d{2}-\d{2})\s*$", re.M)
 ARCHIVE = re.compile(
-    r"^AiGo-(?:arm64-v8a|universal|x86_64)(?:\+[a-z0-9_-]+)*-"
+    r"^AiMax-(?:arm64-v8a|universal|x86_64)(?:\+[a-z0-9_-]+)*-"
     r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-release-.+-(\d{8})\.apk$"
 )
 

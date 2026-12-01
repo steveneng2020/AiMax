@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""装包前验证 AiGo debug APK 内容（复盘文档「事故三」的防复发检查）。
+"""装包前验证 AiMax debug APK 内容（复盘文档「事故三」的防复发检查）。
 
 检查三件事：
 1. 迁移文件是否 8..N 连续，最大版本是否等于代码里的 SCHEMA_VERSION

@@ -33,7 +33,7 @@ import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam
  *    否则会掩盖系统原有的启动错误。
  * 3. **可一键停用**，不需要卸载模块或进 LSPosed 管理器：
  *    ```
- *    adb shell settings put global aigo_a11y_enforcement 0
+ *    adb shell settings put global aimax_a11y_enforcement 0
  *    ```
  *
  * ## 为什么不做 APK 签名钉扎
@@ -46,7 +46,7 @@ import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam
 class A11yModule : XposedModule() {
 
     private companion object {
-        const val TAG = "AiGo-A11y"
+        const val TAG = "AiMax-A11y"
         const val LOG_INFO = 4      // android.util.Log.INFO，避免在 system 进程引入 android.util.Log
         const val LOG_WARN = 5
     }

@@ -41,4 +41,4 @@ design-demos/
 
 # 本机专属：gradlew 并发防护逻辑（由 gradlew 里一行 source 引入）。
 # 不进 git —— 上游永远不会碰它，也就永远不会在同步时冲突。
-.aigo-gradle-guard.sh
+.aimax-gradle-guard.sh

@@ -17,7 +17,7 @@ REQUIRED = [
     "scripts/run_quality_gate.py", "scripts/install-hooks.sh", "scripts/test_pushed_tips.sh",
     "scripts/select_previous_release_tag.py", "scripts/check_workflows.py", "scripts/requirements-gate.txt", "scripts/tests/test_quality_gates.py",
     ".github/workflows/quality-gate.yml", ".github/workflows/android-release.yml",
-    "scripts/aigo-gate.sh",
+    "scripts/aimax-gate.sh",
 ]
 
 
@@ -58,9 +58,9 @@ def main() -> int:
         if (not args.tree or args.require_local_hooks) and path.exists() and not os.access(path, os.X_OK):
             failures.append(f"worktree hook lacks execute bit: .githooks/{name}")
 
-    legacy_gate = read_tree(candidate, "scripts/aigo-gate.sh")
+    legacy_gate = read_tree(candidate, "scripts/aimax-gate.sh")
     if "run_quality_gate.py" not in legacy_gate:
-        failures.append("legacy aigo-gate wrapper does not route to unified run_quality_gate.py")
+        failures.append("legacy aimax-gate wrapper does not route to unified run_quality_gate.py")
 
     if not args.ci or args.require_local_hooks:
         hook_path = git("config", "--get", "core.hooksPath")

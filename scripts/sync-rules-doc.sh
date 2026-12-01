@@ -12,11 +12,11 @@
 #   删掉之后容器一旦损坏就彻底没了。
 #
 # 权威版本（唯一真实来源，本脚本只读它们）：
-#   /root/.aigo-build/CLAUDE.md              铁律
-#   /root/.aigo-build/scripts/aigo           统一入口
-#   /root/.aigo-build/scripts/aigo-gate.sh   门禁
-#   /root/.aigo-build/scripts/*.py|*.sh      各专项脚本
-#   /root/.nox/skills/aigo-*/SKILL.md        5 个技能
+#   /root/.aimax-build/CLAUDE.md              铁律
+#   /root/.aimax-build/scripts/aimax           统一入口
+#   /root/.aimax-build/scripts/aimax-gate.sh   门禁
+#   /root/.aimax-build/scripts/*.py|*.sh      各专项脚本
+#   /root/.nox/skills/aimax-*/SKILL.md        5 个技能
 #
 # 同步到：
 #   <宿主>/docs/铁律/CLAUDE.md
@@ -24,26 +24,26 @@
 #   <宿主>/docs/开发规范/<文档>.md
 #   <宿主>/docs/开发规范/<脚本>
 #
-# 触发：aigo push 成功后自动调用；也可手动 aigo sync-rules
+# 触发：aimax push 成功后自动调用；也可手动 aimax sync-rules
 #
 # 为什么只单向同步：权威版本在容器内，这里改了不会生效，
 # 单向覆盖可以避免「以为改了有用」的误解。
 
 set -u
 
-MAIN="${AIGO_MAIN:-/root/.aigo-build}"
+MAIN="${AIMAX_MAIN:-/root/.aimax-build}"
 SKILLS_SRC="${HOME}/.nox/skills"
-DOCS_DST="${AIGO_DOCS:-/root/workspace/docs}"
+DOCS_DST="${AIMAX_DOCS:-/root/workspace/docs}"
 # 仓库内副本：进 git，断网/换设备时从远端 clone 即可拿回。
 # 注意方向：本地 ~/.nox/skills 是真实来源，这里和 DOCS_DST 都是从它拷出来的产物。
 # 绝不能反过来把本地做成软链接指向仓库——那样断网或忘记 clone 就用不了。
 REPO_DST="$MAIN/docs/skills"
 
-# 只同步 AiGo 自己的技能，不拷插件开发、设计类等无关技能。
-AIGO_SKILLS="aigo-dev-workflow aigo-build-verify aigo-release aigo-upstream-sync aigo-branding"
+# 只同步 AiMax 自己的技能，不拷插件开发、设计类等无关技能。
+AIMAX_SKILLS="aimax-dev-workflow aimax-build-verify aimax-release aimax-upstream-sync aimax-branding"
 
 # 技能名 → 宿主可见的中文文档名（与 scripts/ 下的脚本一起放进 开发规范/）
-SKILL_TO_DOC_dev="AiGo开发流程"
+SKILL_TO_DOC_dev="AiMax开发流程"
 SKILL_TO_DOC_build="构建与验证"
 SKILL_TO_DOC_release="发版流程"
 SKILL_TO_DOC_upstream="上游同步"
@@ -54,7 +54,7 @@ SKILL_TO_DOC_branding="品牌改名"
 #
 # 原来写死一份名单，结果 2026-11-27 新增的三个文档门禁
 # （check_doc_xref / check_doc_mirror / check_doc_consistency）和
-# check_readme_parity / aigo-verify 全都没被同步——改了脚本却忘了改名单。
+# check_readme_parity / aimax-verify 全都没被同步——改了脚本却忘了改名单。
 # 这和「副本会漂移」是同一类问题：靠人记得维护清单，必然漏。
 #
 # 排除：__pycache__、内部工具（migrate-schema 那类只跑一次的）。
@@ -95,18 +95,18 @@ copy() {
 copy "$MAIN/CLAUDE.md" "$DOCS_DST/铁律/CLAUDE.md"
 
 # ---- 2. 技能（同时以中文名落到 开发规范/）----
-for name in $AIGO_SKILLS; do
+for name in $AIMAX_SKILLS; do
   src="$SKILLS_SRC/$name/SKILL.md"
   [ -f "$src" ] || continue
   copy "$src" "$DOCS_DST/技能/$name/SKILL.md"
   copy "$src" "$REPO_DST/$name/SKILL.md"
 
   case "$name" in
-    aigo-dev-workflow)   doc="$SKILL_TO_DOC_dev" ;;
-    aigo-build-verify)   doc="$SKILL_TO_DOC_build" ;;
-    aigo-release)        doc="$SKILL_TO_DOC_release" ;;
-    aigo-upstream-sync)  doc="$SKILL_TO_DOC_upstream" ;;
-    aigo-branding)       doc="$SKILL_TO_DOC_branding" ;;
+    aimax-dev-workflow)   doc="$SKILL_TO_DOC_dev" ;;
+    aimax-build-verify)   doc="$SKILL_TO_DOC_build" ;;
+    aimax-release)        doc="$SKILL_TO_DOC_release" ;;
+    aimax-upstream-sync)  doc="$SKILL_TO_DOC_upstream" ;;
+    aimax-branding)       doc="$SKILL_TO_DOC_branding" ;;
     *)                   doc="" ;;
   esac
   [ -n "$doc" ] && copy "$src" "$DOCS_DST/开发规范/$doc.md"
@@ -119,28 +119,28 @@ done
 
 # ---- 4. 目录说明 ----
 cat > "$DOCS_DST/开发规范/README.md" <<'EOF'
-# AiGo 开发规范与工具（宿主备份）
+# AiMax 开发规范与工具（宿主备份）
 
 本目录是**异地备份**，权威版本在容器内：
 
 | 这里 | 权威版本 |
 |---|---|
-| `CLAUDE.md`（上一级 `铁律/`） | `/root/.aigo-build/CLAUDE.md` |
-| 5 份流程文档 | `~/.nox/skills/aigo-*/SKILL.md` |
-| 各脚本 | `/root/.aigo-build/scripts/` |
+| `CLAUDE.md`（上一级 `铁律/`） | `/root/.aimax-build/CLAUDE.md` |
+| 5 份流程文档 | `~/.nox/skills/aimax-*/SKILL.md` |
+| 各脚本 | `/root/.aimax-build/scripts/` |
 
 **不要改这里** —— 改了不会生效，下次同步会被覆盖。
-要改就改容器内那份，然后 `aigo sync-rules` 刷新本目录。
+要改就改容器内那份，然后 `aimax sync-rules` 刷新本目录。
 
 **为什么留这份**：容器根 `/` 与宿主 `/storage/emulated` 是两套独立存储。
 容器损坏、重置或刷机时，容器内文件全部消失，这里的副本还在。
 
-**最后同步时间**：见各文件的 mtime。`aigo push` 会自动刷新。
+**最后同步时间**：见各文件的 mtime。`aimax push` 会自动刷新。
 EOF
 
 # ---- 4b. 清理已废弃的脚本副本 ----
 # 源里删掉的脚本，副本要跟着删，否则宿主目录会留下过期文件。
-# 2026-11-27 删掉 scripts/aigo-gate 后，宿主那份还在，
+# 2026-11-27 删掉 scripts/aimax-gate 后，宿主那份还在，
 # 有人照着跑就会用旧逻辑——这比「少一份」更危险。
 pruned=0
 if [ -d "$DOCS_DST/开发规范" ]; then
@@ -160,8 +160,8 @@ fi
 cat > "$REPO_DST/README.md" <<'REPOEOF'
 # 技能副本（进 git）
 
-这些文件是 `~/.nox/skills/aigo-*/SKILL.md` 的副本，由 `scripts/sync-rules-doc.sh`
-在 `aigo push` 时自动生成。**不要直接改这里** —— 下次同步会覆盖。
+这些文件是 `~/.nox/skills/aimax-*/SKILL.md` 的副本，由 `scripts/sync-rules-doc.sh`
+在 `aimax push` 时自动生成。**不要直接改这里** —— 下次同步会覆盖。
 
 ## 为什么放仓库
 
@@ -171,9 +171,9 @@ cat > "$REPO_DST/README.md" <<'REPOEOF'
 ## 方向
 
 ```
-~/.nox/skills/aigo-*/SKILL.md       ← 真实来源，永远不动
+~/.nox/skills/aimax-*/SKILL.md       ← 真实来源，永远不动
         ↓ 拷一份
-/root/aigo-build/docs/skills/       ← 本目录，进 git
+/root/.aimax-build/docs/skills/       ← 本目录，进 git
         ↓ git push
        远端仓库                      ← 断网也能靠本地那份正常工作
 ```
@@ -190,7 +190,7 @@ sh scripts/sync-rules-doc.sh    # 同步到本目录与宿主备份
 git add docs/skills && git commit && git push
 ```
 
-或直接 `aigo push`（它会自动调 sync-rules）。
+或直接 `aimax push`（它会自动调 sync-rules）。
 REPOEOF
 n=$((n + 1))
 

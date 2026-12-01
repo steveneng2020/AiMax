@@ -1,7 +1,7 @@
 # 技能副本（进 git）
 
-这些文件是 `~/.nox/skills/aigo-*/SKILL.md` 的副本，由 `scripts/sync-rules-doc.sh`
-在 `aigo push` 时自动生成。**不要直接改这里** —— 下次同步会覆盖。
+这些文件是 `~/.nox/skills/aimax-*/SKILL.md` 的副本，由 `scripts/sync-rules-doc.sh`
+在 `aimax push` 时自动生成。**不要直接改这里** —— 下次同步会覆盖。
 
 ## 为什么放仓库
 
@@ -11,9 +11,9 @@
 ## 方向
 
 ```
-~/.nox/skills/aigo-*/SKILL.md       ← 真实来源，永远不动
+~/.nox/skills/aimax-*/SKILL.md       ← 真实来源，永远不动
         ↓ 拷一份
-/root/aigo-build/docs/skills/       ← 本目录，进 git
+/root/.aimax-build/docs/skills/       ← 本目录，进 git
         ↓ git push
        远端仓库                      ← 断网也能靠本地那份正常工作
 ```
@@ -30,4 +30,4 @@ sh scripts/sync-rules-doc.sh    # 同步到本目录与宿主备份
 git add docs/skills && git commit && git push
 ```
 
-或直接 `aigo push`（它会自动调 sync-rules）。
+或直接 `aimax push`（它会自动调 sync-rules）。

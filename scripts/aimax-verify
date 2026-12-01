@@ -5,15 +5,15 @@
 # 本机有 root + uiautomator + screencap，界面文本与截图都能自己读。
 #
 # 用法：
-#   aigo-verify install <apk>              只装包
-#   aigo-verify ui <包名> <界面关键词...>   打开 App、进指定界面、校验关键词是否出现
-#   aigo-verify parse <xml> <关键词...>    解析宿主侧 dump 出的 XML 并校验
-#   aigo-verify shot                       打印宿主截图命令
+#   aimax-verify install <apk>              只装包
+#   aimax-verify ui <包名> <界面关键词...>   打开 App、进指定界面、校验关键词是否出现
+#   aimax-verify parse <xml> <关键词...>    解析宿主侧 dump 出的 XML 并校验
+#   aimax-verify shot                       打印宿主截图命令
 
 set -u
 
-OUT=/storage/emulated/0/Download/AiGo/AiGo开发/build-output
-TMP=/storage/emulated/0/Download/AiGo/AiGo开发
+OUT=/storage/emulated/0/Download/AiMax/AiMax开发/build-output
+TMP=/storage/emulated/0/Download/AiMax/AiMax开发
 
 say() { echo "$*"; }
 die() { echo "错误: $*" >&2; exit 1; }
@@ -38,10 +38,10 @@ cmd_ui() {
   say "在宿主执行（容器内 am/uiautomator 因 shebang 指向 /system/bin/sh 而无法运行）："
   say "  am start -n $pkg/com.nox.MainActivity"
   say "  uiautomator dump /data/local/tmp/ui.xml"
-  say "  cp /data/local/tmp/ui.xml /storage/emulated/0/Download/AiGo/AiGo开发/ui.xml"
+  say "  cp /data/local/tmp/ui.xml /storage/emulated/0/Download/AiMax/AiMax开发/ui.xml"
   say ""
   say "然后把 ui.xml 放到 $TMP/ui-dump.xml 再跑："
-  say "  aigo-verify parse $TMP/ui-dump.xml $*"
+  say "  aimax-verify parse $TMP/ui-dump.xml $*"
 }
 
 # 只做解析：读取已由宿主侧 dump 出来的 XML，校验关键词。
@@ -71,7 +71,7 @@ PY
 cmd_shot() {
   say "在宿主执行（容器内 screencap 同样因 shebang 不可用）："
   say "  screencap -p /data/local/tmp/shot.png"
-  say "  cp /data/local/tmp/shot.png /storage/emulated/0/Download/AiGo/AiGo开发/build-output/shot.png"
+  say "  cp /data/local/tmp/shot.png /storage/emulated/0/Download/AiMax/AiMax开发/build-output/shot.png"
 }
 
 case "${1:-}" in

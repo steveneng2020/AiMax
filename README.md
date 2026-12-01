@@ -1,6 +1,6 @@
 <p align="center">
-  <img src="docs/icon-aigo.webp" width="112" alt="AiGo" />
-  <h1 align="center">AiGo</h1>
+  <img src="docs/icon-aimax.webp" width="112" alt="AiMax" />
+  <h1 align="center">AiMax</h1>
   <p align="center">
     手机上的 AI 编程工具与移动工作站 · 基于 Nox（<a href="https://github.com/xzyy03/Nox">xzyy03/Nox</a>）二次开发
     <br />
@@ -9,27 +9,27 @@
 </p>
 
 > [!IMPORTANT]
-> **AiGo 是 Nox 的二次开发版（非官方），遵循 GPL-3.0 开源。**
+> **AiMax 是 Nox 的二次开发版（非官方），遵循 GPL-3.0 开源。**
 >
-> - **本项目**：[github.com/steveneng2020/AiGo](https://github.com/steveneng2020/AiGo)
+> - **本项目**：[github.com/steveneng2020/AiMax](https://github.com/steveneng2020/AiMax)
 > - **上游**：[xzyy03/Nox](https://github.com/xzyy03/Nox) → [jieapi/aicode](https://github.com/jieapi/aicode)
 > - **许可证**：[GPL-3.0](LICENSE)（与上游一致，改动同样开源）
-> - **包名**：`com.aigo`（与 Nox 的 `com.nox` 不同，可同机共存）
+> - **包名**：`com.aimax`（与 Nox 的 `com.nox` 不同，可同机共存）
 > - **联系邮箱**：steveneng@163.com
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License GPL-3.0" /></a>
   <img src="https://img.shields.io/badge/Platform-Android-green.svg" alt="Android Platform" />
-  <a href="https://github.com/steveneng2020/AiGo/releases"><img src="https://img.shields.io/github/v/release/steveneng2020/AiGo?display_name=tag&include_prereleases" alt="Latest Release" /></a>
+  <a href="https://github.com/steveneng2020/AiMax/releases"><img src="https://img.shields.io/github/v/release/steveneng2020/AiMax?display_name=tag&include_prereleases" alt="Latest Release" /></a>
 </p>
 
 <p align="center">
   <table>
     <tr>
-      <td align="center"><img src="docs/screenshots/home.jpg" alt="AiGo 新会话 - 选择模型直接开聊" width="210"/></td>
-      <td align="center"><img src="docs/screenshots/chat.jpg" alt="AiGo 对话 - 工具调用与思考过程" width="210"/></td>
-      <td align="center"><img src="docs/screenshots/container.jpg" alt="AiGo 容器与镜像 - 多发行版任选" width="210"/></td>
-      <td align="center"><img src="docs/screenshots/models.jpg" alt="AiGo 供应商与模型 - 任意供应商" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/home.jpg" alt="AiMax 新会话 - 选择模型直接开聊" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/chat.jpg" alt="AiMax 对话 - 工具调用与思考过程" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/container.jpg" alt="AiMax 容器与镜像 - 多发行版任选" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/models.jpg" alt="AiMax 供应商与模型 - 任意供应商" width="210"/></td>
     </tr>
     <tr>
       <td align="center">新会话 · 选模型开聊</td>
@@ -38,10 +38,10 @@
       <td align="center">模型 · 任意供应商</td>
     </tr>
     <tr>
-      <td align="center"><img src="docs/screenshots/git.jpg" alt="AiGo Git - 状态、分支与提交记录" width="210"/></td>
-      <td align="center"><img src="docs/screenshots/drawer.jpg" alt="AiGo 侧栏 - 会话与功能入口" width="210"/></td>
-      <td align="center"><img src="docs/screenshots/settings.jpg" alt="AiGo 设置 - 偏好、外观与 AI 配置" width="210"/></td>
-      <td align="center"><img src="docs/screenshots/about.jpg" alt="AiGo 关于 - 版本、更新与开源仓库" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/git.jpg" alt="AiMax Git - 状态、分支与提交记录" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/drawer.jpg" alt="AiMax 侧栏 - 会话与功能入口" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/settings.jpg" alt="AiMax 设置 - 偏好、外观与 AI 配置" width="210"/></td>
+      <td align="center"><img src="docs/screenshots/about.jpg" alt="AiMax 关于 - 版本、更新与开源仓库" width="210"/></td>
     </tr>
     <tr>
       <td align="center">Git · 状态与提交</td>
@@ -56,26 +56,26 @@
 
 ## 简介
 
-AiGo 是运行在 Android 上的通用 AI Coding Agent，把一套完整的 Linux 开发环境装进手机：内置终端，AI Agent 能读写文件、执行 Shell 命令、运行构建工具，写代码、调试到构建都在手机本地完成；也可改用远程 SSH 服务器作为执行后端，把手机变成远程项目的移动工作站。
+AiMax 是运行在 Android 上的通用 AI Coding Agent，把一套完整的 Linux 开发环境装进手机：内置终端，AI Agent 能读写文件、执行 Shell 命令、运行构建工具，写代码、调试到构建都在手机本地完成；也可改用远程 SSH 服务器作为执行后端，把手机变成远程项目的移动工作站。
 
-上手只需装上 App、在「AI 供应商」配好模型即可直接开发；容器镜像首次使用需在设置里手动添加或下载。AiGo 不内置模型、不绑定供应商，支持 OpenAI / Anthropic / Gemini 三类协议与自定义供应商，模型、密钥与端点都由你自行配置。
+上手只需装上 App、在「AI 供应商」配好模型即可直接开发；容器镜像首次使用需在设置里手动添加或下载。AiMax 不内置模型、不绑定供应商，支持 OpenAI / Anthropic / Gemini 三类协议与自定义供应商，模型、密钥与端点都由你自行配置。
 
 ## 与上游的关系
 
-AiGo 源自 [Nox](https://github.com/xzyy03/Nox)，Nox 又源自 [AiCode](https://github.com/jieapi/aicode)。这条链上每一层都遵循 GPL-3.0，改动同样开源：
+AiMax 源自 [Nox](https://github.com/xzyy03/Nox)，Nox 又源自 [AiCode](https://github.com/jieapi/aicode)。这条链上每一层都遵循 GPL-3.0，改动同样开源：
 
 ```
-jieapi/aicode  ──▶  xzyy03/Nox  ──▶  steveneng2020/AiGo
+jieapi/aicode  ──▶  xzyy03/Nox  ──▶  steveneng2020/AiMax
   原始项目            直接上游              本项目
 ```
 
-AiGo 与 Nox **可以同机共存**（包名不同，互不覆盖），装了两个也能各自使用。Nox 后续的更新会持续合入 AiGo。
+AiMax 与 Nox **可以同机共存**（包名不同，互不覆盖），装了两个也能各自使用。Nox 后续的更新会持续合入 AiMax。
 
-## AiGo 做了什么
+## AiMax 做了什么
 
 ### 核心能力
 
-以下为 AiGo 相对上游**长期累积的能力主张**，不随版本数量膨胀；具体每版改了什么见下方【近期更新】或 [CHANGELOG.md](CHANGELOG.md)。
+以下为 AiMax 相对上游**长期累积的能力主张**，不随版本数量膨胀；具体每版改了什么见下方【近期更新】或 [CHANGELOG.md](CHANGELOG.md)。
 
 | 能力 | 说明 |
 | --- | --- |
@@ -90,16 +90,16 @@ AiGo 与 Nox **可以同机共存**（包名不同，互不覆盖），装了两
 
 **配置差异**（是否可同机、指向哪个仓库这类）：
 
-| 项 | Nox | AiGo |
+| 项 | Nox | AiMax |
 | --- | --- | --- |
-| 应用名 | Nox | AiGo |
-| 包名 | `com.nox` | `com.aigo`（可同机共存） |
+| 应用名 | Nox | AiMax |
+| 包名 | `com.nox` | `com.aimax`（可同机共存） |
 | 更新检查 | 指向 Nox 仓库 | 指向本项目 |
 | 联系渠道 | QQ 群 | 邮箱 steveneng@163.com |
 
-**能力差异**（AiGo 在上游基础上额外做的）：
+**能力差异**（AiMax 在上游基础上额外做的）：
 
-| 项 | Nox | AiGo |
+| 项 | Nox | AiMax |
 | --- | --- | --- |
 | 权限自检 | 无 | 7 项一屏，每项标明缺失影响，三档状态 |
 | 无障碍掉线 | 只能手动重开 | 三层自动恢复（感知 / Root / LSPosed） |
@@ -173,9 +173,9 @@ AiGo 与 Nox **可以同机共存**（包名不同，互不覆盖），装了两
 | 项目 | 说明 |
 | --- | --- |
 | 系统要求 | Android 8.0+（API 26），arm64-v8a / x86_64 |
-| 下载地址 | [GitHub Releases](https://github.com/steveneng2020/AiGo/releases/latest)：真机选 `arm64` 包，模拟器选 `x86_64` 包，不确定选 `universal` |
+| 下载地址 | [GitHub Releases](https://github.com/steveneng2020/AiMax/releases/latest)：真机选 `arm64` 包，模拟器选 `x86_64` 包，不确定选 `universal` |
 | 快速上手 | 「设置 → AI 供应商」配模型 →「容器与镜像」选本地或 SSH → 新建会话开始对话 |
-| 更新记录 | [Releases](https://github.com/steveneng2020/AiGo/releases)，App 内「关于」页也可查看 |
+| 更新记录 | [Releases](https://github.com/steveneng2020/AiMax/releases)，App 内「关于」页也可查看 |
 | 使用文档 | [docs-site/docs](docs-site/docs)（与 App 内置文档同源） |
 
 ## 版本说明
@@ -187,27 +187,27 @@ App 内「关于」页可以查看每个版本的更新内容，断网也能看�
 ## 反馈与贡献
 
 - **联系邮箱**：steveneng@163.com
-- **Bug 反馈**：到 [Issues](https://github.com/steveneng2020/AiGo/issues) 提交，附上复现步骤、设备型号与系统版本
-- **功能建议**：欢迎先在 [Issues](https://github.com/steveneng2020/AiGo/issues) 讨论
-- **贡献代码**：欢迎提交 [Pull Request](https://github.com/steveneng2020/AiGo/pulls)
+- **Bug 反馈**：到 [Issues](https://github.com/steveneng2020/AiMax/issues) 提交，附上复现步骤、设备型号与系统版本
+- **功能建议**：欢迎先在 [Issues](https://github.com/steveneng2020/AiMax/issues) 讨论
+- **贡献代码**：欢迎提交 [Pull Request](https://github.com/steveneng2020/AiMax/pulls)
 
 ## Star
 
-如果 AiGo 对你有帮助，欢迎给个 [Star](https://github.com/steveneng2020/AiGo)。
+如果 AiMax 对你有帮助，欢迎给个 [Star](https://github.com/steveneng2020/AiMax)。
 
 ## 致谢
 
 本项目建立在以下项目之上：
 
 - [jieapi/aicode](https://github.com/jieapi/aicode) — 原始项目
-- [xzyy03/Nox](https://github.com/xzyy03/Nox) — AiGo 的直接上游
+- [xzyy03/Nox](https://github.com/xzyy03/Nox) — AiMax 的直接上游
 - [OpenCode](https://github.com/anomalyco/opencode) — 终端 AI 编码工具，核心灵感来源
 - [Termux](https://github.com/termux/termux-app) — Android 终端模拟器，提供终端组件与 PRoot 方案
 - [Kelivo](https://github.com/Chevey339/kelivo) — 跨平台 LLM 聊天客户端，AI 对话界面设计参考
 
 ## 免责声明
 
-AiGo 按「现状」提供，仅供学习、研究与合法的软件开发用途。严禁将本软件用于任何违法或侵权用途，包括但不限于未经授权入侵、破解、逆向工程他人软件或系统，绕过技术保护措施，窃取或泄露他人数据，传播恶意代码等侵害他人合法权益的行为。
+AiMax 按「现状」提供，仅供学习、研究与合法的软件开发用途。严禁将本软件用于任何违法或侵权用途，包括但不限于未经授权入侵、破解、逆向工程他人软件或系统，绕过技术保护措施，窃取或泄露他人数据，传播恶意代码等侵害他人合法权益的行为。
 
 使用者应自行承担使用本软件的全部风险与责任；对于使用者因使用或无法使用本软件而产生的任何损失，以及其利用本软件实施的任何行为及后果，作者与贡献者均不承担任何责任。
 

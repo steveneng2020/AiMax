@@ -33,18 +33,18 @@ set -u
 
 # 看板目录。
 #
-# 2026-11-27 的教训：多个子代理/会话共写同一个 /tmp/aigo-watch，
+# 2026-11-27 的教训：多个子代理/会话共写同一个 /tmp/aimax-watch，
 # 互相 clear-all、互相看到对方的记录，验证时以为「自己的记录消失了」，
 # 实际是别人的清理动作。多个子代理各自排查了十几分钟。
 #
-# 现在按会话隔离：AIGO_WATCH_SESSION 有值时用 /tmp/aigo-watch-<session>，
+# 现在按会话隔离：AIMAX_WATCH_SESSION 有值时用 /tmp/aimax-watch-<session>，
 # 不同主会话/不同批次的子代理天然分开。
-# 不设时仍用 /tmp/aigo-watch（单会话场景够用，且兼容已有调用）。
-SESSION="${AIGO_WATCH_SESSION:-}"
+# 不设时仍用 /tmp/aimax-watch（单会话场景够用，且兼容已有调用）。
+SESSION="${AIMAX_WATCH_SESSION:-}"
 if [ -n "$SESSION" ]; then
-  DIR="${AIGO_WATCH_DIR:-/tmp/aigo-watch-$(printf '%s' "$SESSION" | sed 's|/|_|g; s| |_|g')}"
+  DIR="${AIMAX_WATCH_DIR:-/tmp/aimax-watch-$(printf '%s' "$SESSION" | sed 's|/|_|g; s| |_|g')}"
 else
-  DIR="${AIGO_WATCH_DIR:-/tmp/aigo-watch}"
+  DIR="${AIMAX_WATCH_DIR:-/tmp/aimax-watch}"
 fi
 mkdir -p "$DIR" 2>/dev/null || true
 
@@ -153,7 +153,7 @@ case "${1:-}" in
   clear-all)
     # 安全护栏：默认只删已结束的任务，避免误伤正在运行中的子代理。
     #
-    # 2026-11-27 的教训：清理测试时用 `rm -f /tmp/aigo-watch/*.jsonl`，
+    # 2026-11-27 的教训：清理测试时用 `rm -f /tmp/aimax-watch/*.jsonl`，
     # 把另一个还在跑的验证子代理的 3 条 running 记录一起删了，
     # 它汇报时看到「只写进去 1 条」，花了十几分钟排查是不是自己的问题。
     # 无差别的 clear-all 在多任务并发时必然误伤。

@@ -1,13 +1,13 @@
 ---
 title: 用户协议
-description: AiGo 用户协议：使用确认、AI 与操作风险、合法使用、第三方服务与费用、备份、开源权利及责任边界。
+description: AiMax 用户协议：使用确认、AI 与操作风险、合法使用、第三方服务与费用、备份、开源权利及责任边界。
 ---
 
-# AiGo 用户协议
+# AiMax 用户协议
 
 **最后更新：2026 年 10 月 23 日**
 
-AiGo（以下简称“本应用”）是一款运行在 Android 上的开源 AI 编程工具，由 xzyy03（个人开发者，以下简称“开发者”）维护。本协议说明使用本应用时的权利、义务及重要风险，请结合[隐私政策](/privacy)阅读。
+AiMax（以下简称“本应用”）是一款运行在 Android 上的开源 AI 编程工具，由 xzyy03（个人开发者，以下简称“开发者”）维护。本协议说明使用本应用时的权利、义务及重要风险，请结合[隐私政策](/privacy)阅读。
 
 ## 一、阅读与确认
 
@@ -51,7 +51,7 @@ AI 模型、搜索、网站、MCP 服务、软件仓库、Git 托管、远程服
 
 ## 七、开源许可与权利保留
 
-本应用依据 GPL-3.0 开源，源代码见 [GitHub 仓库](https://github.com/steveneng2020/AiGo)。你依据该许可证享有的运行、研究、复制、修改和再分发等权利不受本协议限制；行使这些权利时应遵守许可证的相应条件。第三方组件适用各自许可证。
+本应用依据 GPL-3.0 开源，源代码见 [GitHub 仓库](https://github.com/steveneng2020/AiMax)。你依据该许可证享有的运行、研究、复制、修改和再分发等权利不受本协议限制；行使这些权利时应遵守许可证的相应条件。第三方组件适用各自许可证。
 
 如本协议与 GPL-3.0 对其所授予权利的规定发生冲突，以 GPL-3.0 为准。启动确认流程不构成对上述开源权利的额外限制。
 
@@ -70,5 +70,5 @@ AI 模型、搜索、网站、MCP 服务、软件仓库、Git 托管、远程服
 如对本协议或本应用有疑问，可通过以下方式联系。GitHub Issues 是公开渠道，请勿提交 API Key、密码或含敏感内容的日志。
 
 - 开发者：xzyy03（个人开发者）
-- GitHub Issues：<https://github.com/steveneng2020/AiGo/issues>
-- 项目主页：<https://github.com/steveneng2020/AiGo>
+- GitHub Issues：<https://github.com/steveneng2020/AiMax/issues>
+- 项目主页：<https://github.com/steveneng2020/AiMax>

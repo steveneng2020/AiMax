@@ -6,7 +6,7 @@ import org.junit.Test
 class ReleaseMetadataMergeTest {
     @Test
     fun bundledReleaseOwnsPublishedDateAndNotesWhileRemoteKeepsDownloadAsset() {
-        val asset = UpdateAsset("AiGo-arm64-1.0.7.apk", "https://example.invalid/a.apk", 10L, null)
+        val asset = UpdateAsset("AiMax-arm64-1.0.7.apk", "https://example.invalid/a.apk", 10L, null)
         val remote = VersionUpdate(
             tag = "v1.0.7",
             changelog = "wrong remote body",

@@ -58,34 +58,34 @@ class UpdateAssetSelectorTest {
     }
 
     @Test
-    fun selectUpdateAsset_matchesAiGoNamingWithDateAndSummary() {
-        // 本仓库 CI 的产物命名：AiGo-<架构>-<versionName>-<摘要>.apk，
+    fun selectUpdateAsset_matchesAiMaxNamingWithDateAndSummary() {
+        // 本仓库 CI 的产物命名：AiMax-<架构>-<versionName>-<摘要>.apk，
         // versionName 里带构建日期与 +hash，摘要含中文。改名后一度因只认 nox- 前缀
         // 导致应用内更新匹配不到任何包，退化成跳浏览器下载。
         val assets = listOf(
-            asset("AiGo-arm64-1.0.0+20261121-附件可用性等5项.apk"),
-            asset("AiGo-universal-1.0.0+20261121-附件可用性等5项.apk"),
-            asset("AiGo-universal-1.0.0+20261121-mapping.txt.gz")
+            asset("AiMax-arm64-1.0.0+20261121-附件可用性等5项.apk"),
+            asset("AiMax-universal-1.0.0+20261121-附件可用性等5项.apk"),
+            asset("AiMax-universal-1.0.0+20261121-mapping.txt.gz")
         )
         assertEquals(
-            "AiGo-arm64-1.0.0+20261121-附件可用性等5项.apk",
+            "AiMax-arm64-1.0.0+20261121-附件可用性等5项.apk",
             selectUpdateAsset(assets, "v1.0.0", "arm64")?.name
         )
         assertEquals(
-            "AiGo-universal-1.0.0+20261121-附件可用性等5项.apk",
+            "AiMax-universal-1.0.0+20261121-附件可用性等5项.apk",
             selectUpdateAsset(assets, "v1.0.0", null)?.name
         )
     }
 
     @Test
-    fun selectUpdateAsset_prefersAiGoOverLegacyNoxPrefix() {
-        // 同一 Release 里如果同时存在两种前缀，优先本仓库的 AiGo-*。
+    fun selectUpdateAsset_prefersAiMaxOverLegacyNoxPrefix() {
+        // 同一 Release 里如果同时存在两种前缀，优先本仓库的 AiMax-*。
         val assets = listOf(
             asset("nox-arm64-v1.0.0.apk"),
-            asset("AiGo-arm64-1.0.0+20261121-摘要.apk")
+            asset("AiMax-arm64-1.0.0+20261121-摘要.apk")
         )
         assertEquals(
-            "AiGo-arm64-1.0.0+20261121-摘要.apk",
+            "AiMax-arm64-1.0.0+20261121-摘要.apk",
             selectUpdateAsset(assets, "v1.0.0", "arm64")?.name
         )
     }
@@ -150,20 +150,20 @@ class UpdateAssetSelectorTest {
      *
      * 2026-11-29 把版本码编进资产名后，GitHub 不会删掉同名 tag 下的旧资产，
      * 于是一个 Release 里同时有：
-     *   AiGo-arm64-1.0.7-20261129.apk        （旧，vc197）
-     *   AiGo-arm64-1.0.7-vc198-20261129.apk （新，vc198）
+     *   AiMax-arm64-1.0.7-20261129.apk        （旧，vc197）
+     *   AiMax-arm64-1.0.7-vc198-20261129.apk （新，vc198）
      * 按前缀取第一个会命中旧包，装完还是 197，下次又提示有更新——无限循环。
      */
     @Test
     fun selectUpdateAsset_prefersVersionCodedAssetOverLegacy() {
         val assets = listOf(
-            asset("AiGo-arm64-1.0.7-20261129.apk"),
-            asset("AiGo-arm64-1.0.7-vc198-20261129.apk"),
-            asset("AiGo-universal-1.0.7-20261129.apk"),
-            asset("AiGo-universal-1.0.7-vc198-20261129.apk")
+            asset("AiMax-arm64-1.0.7-20261129.apk"),
+            asset("AiMax-arm64-1.0.7-vc198-20261129.apk"),
+            asset("AiMax-universal-1.0.7-20261129.apk"),
+            asset("AiMax-universal-1.0.7-vc198-20261129.apk")
         )
         assertEquals(
-            "AiGo-arm64-1.0.7-vc198-20261129.apk",
+            "AiMax-arm64-1.0.7-vc198-20261129.apk",
             selectUpdateAsset(assets, "v1.0.7", "arm64")?.name
         )
     }
@@ -172,12 +172,12 @@ class UpdateAssetSelectorTest {
     @Test
     fun selectUpdateAsset_picksHighestVersionCode() {
         val assets = listOf(
-            asset("AiGo-arm64-1.0.7-vc197-20261129.apk"),
-            asset("AiGo-arm64-1.0.7-vc199-20261129.apk"),
-            asset("AiGo-arm64-1.0.7-vc198-20261129.apk")
+            asset("AiMax-arm64-1.0.7-vc197-20261129.apk"),
+            asset("AiMax-arm64-1.0.7-vc199-20261129.apk"),
+            asset("AiMax-arm64-1.0.7-vc198-20261129.apk")
         )
         assertEquals(
-            "AiGo-arm64-1.0.7-vc199-20261129.apk",
+            "AiMax-arm64-1.0.7-vc199-20261129.apk",
             selectUpdateAsset(assets, "v1.0.7", "arm64")?.name
         )
     }
@@ -186,11 +186,11 @@ class UpdateAssetSelectorTest {
     @Test
     fun selectUpdateAsset_fallsBackToLegacyWhenNoVersionCode() {
         val assets = listOf(
-            asset("AiGo-arm64-1.0.7-fix-login-20261129.apk"),
-            asset("AiGo-universal-1.0.7-20261129.apk")
+            asset("AiMax-arm64-1.0.7-fix-login-20261129.apk"),
+            asset("AiMax-universal-1.0.7-20261129.apk")
         )
         assertEquals(
-            "AiGo-arm64-1.0.7-fix-login-20261129.apk",
+            "AiMax-arm64-1.0.7-fix-login-20261129.apk",
             selectUpdateAsset(assets, "v1.0.7", "arm64")?.name
         )
     }
@@ -199,11 +199,11 @@ class UpdateAssetSelectorTest {
     @Test
     fun selectUpdateAsset_universalAlsoPrefersVersionCoded() {
         val assets = listOf(
-            asset("AiGo-universal-1.0.7-20261129.apk"),
-            asset("AiGo-universal-1.0.7-vc198-20261129.apk")
+            asset("AiMax-universal-1.0.7-20261129.apk"),
+            asset("AiMax-universal-1.0.7-vc198-20261129.apk")
         )
         assertEquals(
-            "AiGo-universal-1.0.7-vc198-20261129.apk",
+            "AiMax-universal-1.0.7-vc198-20261129.apk",
             selectUpdateAsset(assets, "v1.0.7", "arm64")?.name
         )
     }

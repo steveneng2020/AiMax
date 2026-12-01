@@ -34,7 +34,7 @@ class RootCommandGateway @Inject constructor(
         val detection = suRunner.detect()
         if (!detection.available || detection.path == null) {
             audit(command, argv, "NO_ROOT", "未能从已探测路径获得 uid 0", null)
-            return Result.failure(IllegalStateException("未检测到可用 su，或 su 未授予 AiGo root 权限"))
+            return Result.failure(IllegalStateException("未检测到可用 su，或 su 未授予 AiMax root 权限"))
         }
 
         var confirmedOnce = false

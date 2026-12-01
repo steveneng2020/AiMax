@@ -52,7 +52,7 @@ data class VersionUpdate(
     /** 结构化条目；来自内置 changelog.json 时有值，来自 GitHub Release 时为空。 */
     val items: List<ChangelogItem> = emptyList(),
     /**
-     * 该 Release 的 versionCode（从正文的 `<!-- aigo-versionCode:N -->` 读出）。
+     * 该 Release 的 versionCode（从正文的 `<!-- aimax-versionCode:N -->` 读出）。
      * 内置 changelog.json 没有这个值，为 null。
      * 用途：自动检查的去重标记靠它区分「同版本号重发的修复版」。
      */
@@ -347,7 +347,7 @@ class UpdateCheckService @Inject constructor(
      * 只能报错让用户等——但等回来往往又被打满。atom 没这个限制，能保证版本判定始终可用。
      *
      * 能拿到什么：版本号、更新时间、完整更新日记（HTML，需转纯文本）。
-     * 拿不到什么：`<!-- aigo-versionCode:N -->` 注释会被 GitHub 剥离，所以无法区分
+     * 拿不到什么：`<!-- aimax-versionCode:N -->` 注释会被 GitHub 剥离，所以无法区分
      * 「同版本号重发的修复版」。调用方需把 [ReleaseInfo.versionCode] 当作 null 处理。
      */
     private fun fetchReleasesFromAtom(): ReleasesFetch = runCatching {
@@ -423,7 +423,7 @@ class UpdateCheckService @Inject constructor(
      * 或请求失败，调用方退化为「只比 versionName」。
      */
     private fun fetchAssetVersionCode(rawTag: String): Int? = runCatching {
-        val url = "https://github.com/steveneng2020/AiGo/releases/expanded_assets/$rawTag"
+        val url = "https://github.com/steveneng2020/AiMax/releases/expanded_assets/$rawTag"
         val req = okhttp3.Request.Builder().url(url).build()
         SHARED_CLIENT.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
@@ -502,7 +502,7 @@ class UpdateCheckService @Inject constructor(
     /**
      * 从 Release 正文的 HTML 注释里读 versionCode。
      *
-     * 约定：CI 在正文第一行写入 `<!-- aigo-versionCode:194 -->`（见 android-release.yml）。
+     * 约定：CI 在正文第一行写入 `<!-- aimax-versionCode:194 -->`（见 android-release.yml）。
      * HTML 注释在 GitHub 页面不渲染，用户看不到；API 返回的 body 原样带回来。
      * 旧 Release 没这行，返回 null，回退到「只比 versionName」的旧行为。
      */
@@ -634,7 +634,7 @@ class UpdateCheckService @Inject constructor(
         val publishedAt: String = "",
         val assets: List<UpdateAsset>,
         /**
-         * 本 Release 的 versionCode，从正文的 `<!-- aigo-versionCode:N -->` 注释读出。
+         * 本 Release 的 versionCode，从正文的 `<!-- aimax-versionCode:N -->` 注释读出。
          *
          * 为什么需要：只比 versionName 时，同版本号重发（1.0.7 → 1.0.7，只改内容）
          * 会被判成「已是最新」，装了旧包的人永远收不到通知。而真实区别在 versionCode。
@@ -661,13 +661,13 @@ class UpdateCheckService @Inject constructor(
         } ?: emptyList()
 
     private companion object {
-        const val GITHUB_RELEASES_API = "https://api.github.com/repos/steveneng2020/AiGo/releases"
+        const val GITHUB_RELEASES_API = "https://api.github.com/repos/steveneng2020/AiMax/releases"
 
         /**
          * atom 备用通道。网页端点，**不走 API 配额**（实测 HTTP 200，1.1s）。
          * 代价：不带 versionCode 标记、不带资产列表、不标预发布。
          */
-        const val GITHUB_RELEASES_ATOM = "https://github.com/steveneng2020/AiGo/releases.atom"
+        const val GITHUB_RELEASES_ATOM = "https://github.com/steveneng2020/AiMax/releases.atom"
 
         const val SHA256_PREFIX = "sha256:"
 
@@ -683,8 +683,8 @@ class UpdateCheckService @Inject constructor(
         /** 快照上限 4MB，防止异常响应把文件写爆。 */
         const val RELEASES_CACHE_MAX_BYTES = 4L * 1024 * 1024
 
-        /** Release 正文里的 versionCode 标记，由 CI 写入：`<!-- aigo-versionCode:194 -->`。 */
-        val VERSION_CODE_MARKER = Regex("""<!--\s*aigo-versionCode:\s*(\d+)\s*-->""")
+        /** Release 正文里的 versionCode 标记，由 CI 写入：`<!-- aimax-versionCode:194 -->`。 */
+        val VERSION_CODE_MARKER = Regex("""<!--\s*aimax-versionCode:\s*(\d+)\s*-->""")
 
         val SHARED_CLIENT by lazy {
             okhttp3.OkHttpClient.Builder()
@@ -723,14 +723,14 @@ internal fun rateLimitWaitMinutes(resetAtEpochSeconds: Long, nowEpochMillis: Lon
 }
 
 /**
- * 从资产名里抠版本码：`AiGo-arm64-1.0.7-vc197-20261129.apk` → 197。
+ * 从资产名里抠版本码：`AiMax-arm64-1.0.7-vc197-20261129.apk` → 197。
  *
  * 单个 HTML 里有多个同名条目（文件、校验、镜像都指向同一 APK），取第一个匹配就够。
  * 找不到返回 null：旧 Release 的资产名里没这段，调用方退化为「只比 versionName」。
  */
 internal fun parseVersionCodeFromAssetName(html: String): Int? {
     if (html.isBlank()) return null
-    val m = Regex("""AiGo-[a-z0-9_]+-[0-9.]+-vc(\d+)-""").find(html) ?: return null
+    val m = Regex("""AiMax-[a-z0-9_]+-[0-9.]+-vc(\d+)-""").find(html) ?: return null
     return m.groupValues[1].toIntOrNull()
 }
 
@@ -789,22 +789,22 @@ internal fun preferredAbiToken(supportedAbis: List<String>): String? =
 /**
  * Release 资产名里可能出现的品牌前缀。
  *
- * 历史原因保留两种：上游 CI 产 `nox-*`，本仓库 CI 产 `AiGo-*`（含构建日期与更新摘要）。
+ * 历史原因保留两种：上游 CI 产 `nox-*`，本仓库 CI 产 `AiMax-*`（含构建日期与更新摘要）。
  * 只认一个前缀会让另一边的包永远匹配不到——实测改名后一度导致应用内更新退化为跳浏览器。
  */
-private val UPDATE_ASSET_PREFIXES = listOf("AiGo", "nox")
+private val UPDATE_ASSET_PREFIXES = listOf("AiMax", "nox")
 
 /**
  * 从 Release 资产里挑出更新包。
  *
- * 资产命名由 CI 决定（`AiGo-<架构>-<版本>[-vc<N>][-<摘要>]-<日期>.apk`，
+ * 资产命名由 CI 决定（`AiMax-<架构>-<版本>[-vc<N>][-<摘要>]-<日期>.apk`，
  * 见 `.github/workflows/android-release.yml`）。同一 Release 里还混着 `mapping.txt.gz`，
  * 所以只认 `.apk` 结尾。
  *
  * **为什么不能简单地取第一个前缀匹配**：2026-11-29 把版本码编进资产名时，
  * GitHub 不会删掉同名 tag 下的旧资产，于是一个 Release 里同时存在
- *   AiGo-arm64-1.0.7-20261129.apk        （旧，vc197）
- *   AiGo-arm64-1.0.7-vc198-20261129.apk （新，vc198）
+ *   AiMax-arm64-1.0.7-20261129.apk        （旧，vc197）
+ *   AiMax-arm64-1.0.7-vc198-20261129.apk （新，vc198）
  * 前缀匹配会先命中旧包，装完仍是 197，下次检查又提示有更新——无限循环。
  * 所以带 `-vc<N>` 的资产优先级更高，号大者胜出；都带或都不带时维持列表顺序。
  *

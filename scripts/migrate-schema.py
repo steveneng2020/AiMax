@@ -2,12 +2,12 @@
 """跨 Room schema 版本搬运会话数据。
 
 背景（2026-11-22 踩过的坑）：
-  AiGo 是 Nox 的 fork，schema 落后上游。直接把 Nox 的 nox_agent_db 覆盖到
-  AiGo，Room 启动报 `A migration from 68 to 64 was required but not found` 并闪退。
+  AiMax 是 Nox 的 fork，schema 落后上游。直接把 Nox 的 nox_agent_db 覆盖到
+  AiMax，Room 启动报 `A migration from 68 to 64 was required but not found` 并闪退。
   原因：Room 只支持升级，不支持降级；两个应用的库结构版本不同，不能整体覆盖。
 
 本脚本做的事：
-  以「目标端（AiGo）自己的空库」为骨架，把「源端（Nox）的数据」逐行搬进去，
+  以「目标端（AiMax）自己的空库」为骨架，把「源端（Nox）的数据」逐行搬进去，
   只迁共有列，丢弃目标端没有的新字段。
 
 用法（容器内执行，两个 App 均可）：

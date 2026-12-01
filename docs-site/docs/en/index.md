@@ -1,30 +1,30 @@
 ---
 layout: home
-title: AiGo - AI Coding Tool & Linux Terminal on Android
+title: AiMax - AI Coding Tool & Linux Terminal on Android
 titleTemplate: false
-description: AiGo is an open-source AI coding tool for Android that needs no computer. It ships a built-in Linux container and terminal so the AI Agent can read/write code and run builds on its own, with Git version control, the MCP protocol and remote SSH support.
+description: AiMax is an open-source AI coding tool for Android that needs no computer. It ships a built-in Linux container and terminal so the AI Agent can read/write code and run builds on its own, with Git version control, the MCP protocol and remote SSH support.
 head:
   - - meta
     - name: keywords
-      content: AiGo, Android AI coding, mobile development, Linux terminal, PRoot, Termux, AI Agent, MCP, code editor, Git client, mobile workstation, remote SSH
+      content: AiMax, Android AI coding, mobile development, Linux terminal, PRoot, Termux, AI Agent, MCP, code editor, Git client, mobile workstation, remote SSH
 
 hero:
-  name: AiGo
+  name: AiMax
   text: AI Coding Tool & Mobile Workstation on Your Phone
   tagline: No computer needed — write, debug and commit entirely from your phone. A built-in Linux container and terminal let the AI Agent read/write files, run shell commands and execute builds on its own, with Git, MCP, remote SSH and a full model ecosystem.
   image:
     src: /logo.png
-    alt: AiGo
+    alt: AiMax
   actions:
     - theme: brand
       text: Quick Start
       link: /en/guide/quick-start
     - theme: alt
       text: Download APK
-      link: https://github.com/steveneng2020/AiGo/releases/latest
+      link: https://github.com/steveneng2020/AiMax/releases/latest
     - theme: alt
       text: GitHub
-      link: https://github.com/steveneng2020/AiGo
+      link: https://github.com/steveneng2020/AiMax
 
 features:
   - title: AI Agent
@@ -42,5 +42,5 @@ features:
 ---
 
 ::: info About this project
-AiGo is a fork of [Nox](https://github.com/xzyy03/Nox), which in turn is based on [jieapi/aicode](https://github.com/jieapi/aicode). AiGo keeps the fork relationship with Nox so upstream updates can be merged continuously. The package name is `com.aigo`, which coexists with Nox's `com.nox`. Contact: steveneng@163.com.
+AiMax is a fork of [Nox](https://github.com/xzyy03/Nox), which in turn is based on [jieapi/aicode](https://github.com/jieapi/aicode). AiMax keeps the fork relationship with Nox so upstream updates can be merged continuously. The package name is `com.aimax`, which coexists with Nox's `com.nox`. Contact: steveneng@163.com.
 :::

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AiGo</string>
+    <string name="app_name">AiMax</string>
     <string name="common_tool_missing_argument">Missing parameter: %1$s.</string>
     <string name="plan_mode_invalid_action">Invalid action: %1$s. Supported values: enter or exit.</string>
     <string name="plan_mode_already_active">Already in PLAN mode.</string>
@@ -233,7 +233,7 @@
     <string name="settings_session_management">Session Management</string>
     <string name="settings_session_detail">Session Messages</string>
     <string name="storage_refresh">Rescan</string>
-    <string name="storage_total_title">Used by AiGo</string>
+    <string name="storage_total_title">Used by AiMax</string>
     <string name="storage_scanning">Calculating…</string>
     <string name="storage_device_free">%1$s free of %2$s</string>
     <string name="storage_section_breakdown">Breakdown</string>
@@ -440,7 +440,7 @@
     <string name="root_access_checking">Checking su…</string>
     <string name="root_access_disabled_probe_hint">su is not probed while Root is off. Enabling it will probe su and request authorization.</string>
     <string name="root_access_su_available">uid 0 available via %1$s</string>
-    <string name="root_access_su_unavailable">No usable su found, or su has not granted AiGo access</string>
+    <string name="root_access_su_unavailable">No usable su found, or su has not granted AiMax access</string>
     <string name="root_access_enable_title">Enable Root tool</string>
     <string name="root_access_enable_desc">Off by default. When enabled, the AI can see the host Root tool. Each command still requires confirmation unless the separate skip-confirmation option is enabled.</string>
     <string name="root_access_other_data_title">Allow access to other apps’ data</string>
@@ -497,7 +497,7 @@
     <string name="credential_auto_inject_title">Auto-inject credentials</string>
     <string name="credential_auto_inject_hint">Sync git credentials saved in the app to this remote server, effective only for repositories under the current workspace root. Does not affect your manual git usage on the server.</string>
     <string name="credential_auto_inject_prompt_title">Auto-inject git credentials?</string>
-    <string name="credential_auto_inject_prompt_body">Allow AiGo to sync git credentials saved in the app to this remote server? It only applies to repositories under the current workspace root and will not modify the server\'s global git config.</string>
+    <string name="credential_auto_inject_prompt_body">Allow AiMax to sync git credentials saved in the app to this remote server? It only applies to repositories under the current workspace root and will not modify the server\'s global git config.</string>
     <string name="credential_auto_inject_enable">Enable</string>
     <string name="common_rename">Rename</string>
     <string name="common_hide">Hide</string>
@@ -667,18 +667,18 @@
     <string name="about_update_verify_not_newer">Package version is not newer than the installed one</string>
     <string name="about_update_install_failed">No app available to install packages</string>
 
-    <string name="agreement_title">Welcome to AiGo</string>
+    <string name="agreement_title">Welcome to AiMax</string>
     <string name="agreement_terms">User Agreement</string>
     <string name="agreement_privacy">Privacy Policy</string>
-    <string name="agreement_notice_prefix">"Before using AiGo, please read and agree to the "</string>
+    <string name="agreement_notice_prefix">"Before using AiMax, please read and agree to the "</string>
     <string name="agreement_terms_link">User Agreement</string>
     <string name="agreement_notice_conjunction">" and "</string>
     <string name="agreement_privacy_link">Privacy Policy</string>
     <string name="agreement_notice_suffix">" to understand the usage rules and data handling practices.\n\nBy tapping “Agree and continue”, you confirm that you have read and agree to both documents."</string>
     <string name="agreement_accept">Agree and continue</string>
     <string name="agreement_decline">Disagree</string>
-    <string name="agreement_terms_url">https://github.com/steveneng2020/AiGo/blob/main/docs-site/docs/en/terms.md</string>
-    <string name="agreement_privacy_url">https://github.com/steveneng2020/AiGo/blob/main/docs-site/docs/en/privacy.md</string>
+    <string name="agreement_terms_url">https://github.com/steveneng2020/AiMax/blob/main/docs-site/docs/en/terms.md</string>
+    <string name="agreement_privacy_url">https://github.com/steveneng2020/AiMax/blob/main/docs-site/docs/en/privacy.md</string>
 
     <!-- Ask User Question -->
     <string name="ask_confirm_title">AI needs your confirmation</string>
@@ -887,7 +887,7 @@
     <string name="editor_binary_unsupported">Binary file, opening not supported</string>
 
     <!-- Chat Input Bar -->
-    <string name="chat_input_placeholder">Ask AiGo to do it</string>
+    <string name="chat_input_placeholder">Ask AiMax to do it</string>
     <string name="chat_queue_hint">AI is busy, press enter to queue the message</string>
     <string name="chat_input_expand">Expand input box</string>
     <string name="chat_mention_loading">Loading files…</string>
@@ -1102,7 +1102,7 @@
     <!-- Credential List -->
     <string name="credential_empty_hint">No credentials yet, tap + to add</string>
     <string name="credential_empty_title">No Git Credentials</string>
-    <string name="credential_empty_desc">Tap + in the top right to sign in with GitHub or add an access token. AiGo then authenticates pushes and pulls automatically</string>
+    <string name="credential_empty_desc">Tap + in the top right to sign in with GitHub or add an access token. AiMax then authenticates pushes and pulls automatically</string>
 
     <!-- Credential Add / Quick Login -->
     <string name="credential_add_sheet_title">Add Credential</string>
@@ -1135,7 +1135,7 @@
     <string name="credential_device_waiting_desc">Credentials will be bound and saved automatically once authorized</string>
     <string name="credential_device_success_title">Authorization Successful</string>
     <string name="credential_device_success">Signed in as %1$s and credential saved</string>
-    <string name="credential_device_install_required">Signed in as %1$s. You still need to install AiGo on your repositories before pushing/pulling code.</string>
+    <string name="credential_device_install_required">Signed in as %1$s. You still need to install AiMax on your repositories before pushing/pulling code.</string>
     <string name="credential_device_install_now">Install</string>
     <string name="credential_device_install_later">Later</string>
     <string name="credential_device_failed_title">Authorization Incomplete</string>
@@ -1966,7 +1966,7 @@
     <string name="crash_restart">Restart app</string>
     <string name="crash_exit">Exit app</string>
     <string name="crash_log_hint">Full log files at: %1$s</string>
-    <string name="crash_report_title">AiGo Crash Report</string>
+    <string name="crash_report_title">AiMax Crash Report</string>
     <string name="crash_report_time">Time: %1$s</string>
     <string name="crash_report_version">Version: %1$s</string>
     <string name="crash_report_device">Device: %1$s</string>
@@ -2303,7 +2303,7 @@
     <string name="settings_permission_health">Permission health</string>
     <string name="settings_permission_health_summary">%1$d of %2$d ready</string>
     <string name="settings_permission_health_group">Permissions &amp; status</string>
-    <string name="settings_permission_storage_granted_hint">Storage access is granted. To revoke: Settings → Apps → AiGo → Permissions</string>
+    <string name="settings_permission_storage_granted_hint">Storage access is granted. To revoke: Settings → Apps → AiMax → Permissions</string>
     <string name="settings_permission_health_hint">This page only reports status. Tap any item to open it in system settings. Items marked "Attention" look enabled but the feature does not actually work.</string>
     <string name="settings_perm_state_ready">Ready</string>
     <string name="settings_perm_state_attention">Attention</string>

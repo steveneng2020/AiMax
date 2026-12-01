@@ -71,14 +71,14 @@ class RootCommandGatewayTest {
             skipCommandConfirmation = true
         )
         coEvery { suRunner.detect() } returns SuDetection(available = true, path = "/system/bin/su")
-        coEvery { pathResolver.resolve("/data/local/tmp/aigo-check") } returns "/data/local/tmp/aigo-check"
+        coEvery { pathResolver.resolve("/data/local/tmp/aimax-check") } returns "/data/local/tmp/aimax-check"
         coEvery { suRunner.runVerified(any(), any(), any()) } returns RootExecResult("", 0)
 
-        val result = gateway.execute("touch /data/local/tmp/aigo-check", "session", 1_000)
+        val result = gateway.execute("touch /data/local/tmp/aimax-check", "session", 1_000)
 
         assertTrue(result.isSuccess)
         coVerify(exactly = 0) { approvalManager.awaitApproval(any()) }
-        coVerify(exactly = 1) { suRunner.runVerified("/system/bin/su", listOf("touch", "/data/local/tmp/aigo-check"), 1_000) }
+        coVerify(exactly = 1) { suRunner.runVerified("/system/bin/su", listOf("touch", "/data/local/tmp/aimax-check"), 1_000) }
     }
 
     @Test

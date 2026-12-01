@@ -1,17 +1,17 @@
 ---
-name: aigo-branding
-description: AiGo 的品牌改名方案与逐处清单：applicationId、应用名、图标、仓库链接、路径常量的具体位置与改法，以及刻意不改的源码包名边界与 GPL-3.0 义务。需要改名、核对品牌一致性、或处理上游新引入的 com.nox 硬编码时使用。
+name: aimax-branding
+description: AiMax 的品牌改名方案与逐处清单：applicationId、应用名、图标、仓库链接、路径常量的具体位置与改法，以及刻意不改的源码包名边界与 GPL-3.0 义务。需要改名、核对品牌一致性、或处理上游新引入的 com.nox 硬编码时使用。
 ---
 
-# AiGo 品牌层改名
+# AiMax 品牌层改名
 
 ## 一、核心决策：只改应用层，不改源码包名
 
 | 层 | 处理 | 理由 |
 | --- | --- | --- |
-| `applicationId` | 改成 `com.aigo` | 系统与用户看到的「包名」，决定安装标识、共存、私有目录 |
+| `applicationId` | 改成 `com.aimax` | 系统与用户看到的「包名」，决定安装标识、共存、私有目录 |
 | 源码包 `com.nox` | **保留不动** | 内部命名空间，用户不可见；改了会让**全部源码文件**偏离上游（2026-11 实测 753 个文件、4413 处，数量随上游增长），同步成本极高 |
-| 应用显示名 | 改成 `AiGo` | 桌面图标下的名字 |
+| 应用显示名 | 改成 `AiMax` | 桌面图标下的名字 |
 | 图标资源 | 换成自己的 | 避免沿用上游视觉标识 |
 | 仓库链接 | 指向自己 | 检查更新与关于页 |
 | 对外可见路径常量 | 指向自己的包名 | 否则功能失效 |
@@ -25,7 +25,7 @@ description: AiGo 的品牌改名方案与逐处清单：applicationId、应用�
 `app/build.gradle.kts:105`
 
 ```kotlin
-applicationId = "com.nox"   →   applicationId = "com.aigo"
+applicationId = "com.nox"   →   applicationId = "com.aimax"
 ```
 
 **不要动**同文件 `:89` 的 `namespace = "com.nox"`，它对应源码包与 `R` 类的包名，改了要连带改全部 import。
@@ -35,7 +35,7 @@ applicationId = "com.nox"   →   applicationId = "com.aigo"
 `app/src/main/java/com/nox/feature/settings/presentation/SettingsViewModel.kt:415`
 
 ```kotlin
-const val RELEASE_APPLICATION_ID = "com.nox"   →   "com.aigo"
+const val RELEASE_APPLICATION_ID = "com.nox"   →   "com.aimax"
 ```
 
 作用：只有正式包（无 `.debug` / `.beta` 后缀）才允许应用内覆盖安装。不改会导致更新下载后安装校验失败。
@@ -46,7 +46,7 @@ const val RELEASE_APPLICATION_ID = "com.nox"   →   "com.aigo"
 
 ```kotlin
 const val GITHUB_RELEASES_API = "https://api.github.com/repos/xzyy03/Nox/releases"
-→ "https://api.github.com/repos/steveneng2020/AiGo/releases"
+→ "https://api.github.com/repos/steveneng2020/AiMax/releases"
 ```
 
 不改会拉到上游的 APK，且签名不同无法覆盖安装。
@@ -57,7 +57,7 @@ const val GITHUB_RELEASES_API = "https://api.github.com/repos/xzyy03/Nox/release
 
 ```kotlin
 private const val GITHUB_RELEASES_URL = "https://github.com/xzyy03/Nox/releases"
-→ "https://github.com/steveneng2020/AiGo/releases"
+→ "https://github.com/steveneng2020/AiMax/releases"
 ```
 
 ### 5. 关于页的仓库与许可证链接
@@ -67,7 +67,7 @@ private const val GITHUB_RELEASES_URL = "https://github.com/xzyy03/Nox/releases"
 ```kotlin
 private const val PROJECT_REPO_URL = "https://github.com/xzyy03/Nox"
 private const val LICENSE_URL = "https://github.com/xzyy03/Nox/blob/main/LICENSE"
-→ .../steveneng2020/AiGo
+→ .../steveneng2020/AiMax
 ```
 
 ### 6. Root 策略里的自身数据目录
@@ -76,7 +76,7 @@ private const val LICENSE_URL = "https://github.com/xzyy03/Nox/blob/main/LICENSE
 
 ```kotlin
 "/storage/emulated/0/Android/data/com.nox"
-→ "/storage/emulated/0/Android/data/com.aigo"
+→ "/storage/emulated/0/Android/data/com.aimax"
 ```
 
 作用：Root 操作的黑/白名单路径判断。不改会导致 Root 工具对自己数据目录的判定错位。
@@ -86,7 +86,7 @@ private const val LICENSE_URL = "https://github.com/xzyy03/Nox/blob/main/LICENSE
 `app/src/main/res/values/strings.xml:3`（中文）与 `app/src/main/res/values-en/strings.xml:3`（英文）
 
 ```xml
-<string name="app_name">Nox</string>   →   <string name="app_name">AiGo</string>
+<string name="app_name">Nox</string>   →   <string name="app_name">AiMax</string>
 ```
 
 两份都要改，缺一份会在对应语言下显示 Nox。
@@ -101,8 +101,8 @@ private const val LICENSE_URL = "https://github.com/xzyy03/Nox/blob/main/LICENSE
 
 ```
 Modification notice (GPL-3.0 section 5a):
-    Changes made on 2026-xx-xx by <你的名字/项目> include rebranding to AiGo
-    (applicationId com.aigo), a new application name and icon set, and
+    Changes made on 2026-xx-xx by <你的名字/项目> include rebranding to AiMax
+    (applicationId com.aimax), a new application name and icon set, and
     features described in README. Source package names remain com.nox to
     keep upstream merge compatibility. All modifications are released
     under GPL-3.0 as well.
@@ -127,7 +127,7 @@ GPL-3.0 不要求改名，但**分发时必须保留原有版权声明并标注�
 ## 四、改完怎么验证
 
 ```bash
-cd /root/.aigo-build
+cd /root/.aimax-build
 
 # 应只剩源码包相关的 com.nox
 rg -n 'com\.nox"' app/build.gradle.kts app/src/main/java --glob '!*.md'
@@ -146,8 +146,8 @@ sh gradlew :app:compileArmsoloDebugKotlin
 装包后核对：
 
 ```bash
-adb shell pm list packages | grep aigo     # 应为 com.aigo
-adb shell dumpsys package com.aigo | head  # 确认 versionName / versionCode
+adb shell pm list packages | grep aimax     # 应为 com.aimax
+adb shell dumpsys package com.aimax | head  # 确认 versionName / versionCode
 ```
 
 ## 五、上游合并后的回归点
@@ -157,4 +157,4 @@ adb shell dumpsys package com.aigo | head  # 确认 versionName / versionCode
 1. 新文件里硬编码 `"com.nox"` 字符串（尤其 `applicationId` 相关判断、路径拼接）。
 2. 新页面直接引用上游仓库 URL。
 
-合并后跑第二节的检查命令即可发现。发现后按同位置同样方式改成 `com.aigo` / 自己的仓库地址，并在提交信息里注明 `chore(branding):`。
+合并后跑第二节的检查命令即可发现。发现后按同位置同样方式改成 `com.aimax` / 自己的仓库地址，并在提交信息里注明 `chore(branding):`。

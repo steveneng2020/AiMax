@@ -36,7 +36,7 @@ object PluginIndexDefaults {
     /** 插件开发文档；与商店索引同仓库，随文档提交一起更新。 */
     const val DEV_DOCS_URL = "https://github.com/xzyy03/Nox-Plugins-Store/blob/main/docs/plugin-dev.md"
     const val OFFICIAL_URL = "https://raw.githubusercontent.com/xzyy03/Nox-Plugins-Store/main/index.json"
-    const val OFFICIAL_NAME = "AiGo Plugin Store"
+    const val OFFICIAL_NAME = "AiMax Plugin Store"
     const val OFFICIAL_ID = "aicode.official"
 
     val official = PluginIndexSource(

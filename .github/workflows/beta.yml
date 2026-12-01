@@ -1,7 +1,7 @@
 name: Beta Build
 
 # push 到 main 时自动构建一个测试包：universal flavor、正式签名、与 release 同配置（R8/资源压缩），
-# 与正式版同包名 com.aigo（不加 applicationIdSuffix），可覆盖安装、数据保留。
+# 与正式版同包名 com.aimax（不加 applicationIdSuffix），可覆盖安装、数据保留。
 # 注意：不要改回加后缀——两个包名会让容器 rootfs 与工作区分裂。
 # 产物上传到 Actions Artifacts（默认保留 90 天），不进 GitHub Release。
 # 打 v* tag 的正式发版走 android-release.yml；合入前门禁走 ci.yml。
@@ -122,7 +122,7 @@ jobs:
           ./gradlew :app:testUniversalDebugUnitTest --stacktrace --continue
           --no-configuration-cache
 
-      # 产物重命名为 AiGo-universal-beta-<版本>-<sha7>.apk：
+      # 产物重命名为 AiMax-universal-beta-<版本>-<sha7>.apk：
       # 短 sha 便于区分每次构建，版本名（含日期）便于对照是哪次提交出的包。
       - name: Read versionName
         id: ver
@@ -133,7 +133,7 @@ jobs:
           echo "versionName=$vn" >> "$GITHUB_OUTPUT"
           echo "versionName=$vn"
 
-      # 产物重命名为 AiGo-universal-beta-<版本>-<sha7>.apk，
+      # 产物重命名为 AiMax-universal-beta-<版本>-<sha7>.apk，
       # 同时带上 R8 混淆映射（mapping.txt），供 beta 崩溃报告反混淆。
       - name: Rename APK & collect mapping
         run: |
@@ -143,21 +143,21 @@ jobs:
           VER="${{ steps.ver.outputs.versionName }}"
           if [[ -z "$VER" ]]; then VER="unknown"; fi
           cp "app/build/outputs/apk/universal/beta/app-universal-beta.apk" \
-             "dist/AiGo-universal-beta-${VER}-${sha7}.apk"
+             "dist/AiMax-universal-beta-${VER}-${sha7}.apk"
           # AGP 8.x 的 mapping 输出目录是 variant 驼峰名（flavor + BuildType），
           # 即 outputs/mapping/universalBeta/，不是 outputs/mapping/universal/beta/。
           if [[ -f "app/build/outputs/mapping/universalBeta/mapping.txt" ]]; then
             cp "app/build/outputs/mapping/universalBeta/mapping.txt" \
-               "dist/AiGo-universal-beta-${VER}-${sha7}-mapping.txt"
+               "dist/AiMax-universal-beta-${VER}-${sha7}-mapping.txt"
           fi
           ls -lh dist/
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AiGo-beta-${{ github.sha }}
+          name: AiMax-beta-${{ github.sha }}
           # Artifacts 默认保留 90 天，无需显式配置。
           path: |
-            dist/AiGo-universal-beta-*.apk
-            dist/AiGo-universal-beta-*-mapping.txt
+            dist/AiMax-universal-beta-*.apk
+            dist/AiMax-universal-beta-*-mapping.txt
           if-no-files-found: error

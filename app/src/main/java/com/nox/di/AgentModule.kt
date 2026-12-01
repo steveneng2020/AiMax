@@ -7,7 +7,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nox.feature.agent.data.local.dao.AgentMessageDao
 import com.nox.feature.agent.domain.tool.root.RootShellTool
-import com.nox.feature.agent.data.local.dao.RootGrantDao
+import com.nox.feature.agent.domain.root.RootAccessSettingsStore
 import com.nox.feature.agent.data.local.dao.ChatSessionDao
 import com.nox.feature.agent.data.local.dao.CheckpointDao
 import com.nox.feature.agent.data.local.dao.LlmCallRecordDao
@@ -123,10 +123,6 @@ object AgentModule {
         ).addMigrations(*MigrationLoader.loadMigrations(context))
             .build()
     }
-
-    @Provides
-    @Singleton
-    fun provideRootGrantDao(database: AgentDatabase): RootGrantDao = database.rootGrantDao()
 
     @Provides
     @Singleton
@@ -376,6 +372,7 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideToolRegistry(
+        rootAccessSettings: RootAccessSettingsStore,
         readFileTool: ReadFileTool,
         sendFileTool: SendFileTool,
         viewImageTool: ViewImageTool,
@@ -402,7 +399,7 @@ object AgentModule {
         browserTool: BrowserTool,
         pluginTool: PluginTool
     ): ToolRegistry {
-        return ToolRegistry().apply {
+        return ToolRegistry(rootEnabled = { rootAccessSettings.current().enabled }).apply {
             register("readFile", readFileTool)
             register("sendFile", sendFileTool)
             register("viewImage", viewImageTool)

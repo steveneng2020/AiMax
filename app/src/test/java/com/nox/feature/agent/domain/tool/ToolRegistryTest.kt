@@ -64,4 +64,24 @@ class ToolRegistryTest {
         assertTrue(available.contains(tool1))
         assertTrue(available.contains(tool2))
     }
+
+    @Test
+    fun rootToolIsHiddenByDefaultAndReflectsToggleWithoutRebuild() {
+        var enabled = false
+        val root = FakeAgentTool(name = "Root")
+        val gated = ToolRegistry(rootEnabled = { enabled })
+        gated.register("Root", root)
+
+        assertFalse(gated.hasTool("Root"))
+        assertNull(gated.getTool("Root"))
+        assertTrue(gated.getAvailableTools().isEmpty())
+
+        enabled = true
+        assertTrue(gated.hasTool("Root"))
+        assertEquals(root, gated.getTool("Root"))
+        assertEquals(listOf(root), gated.getAvailableTools())
+
+        enabled = false
+        assertFalse(gated.getToolNames().contains("Root"))
+    }
 }

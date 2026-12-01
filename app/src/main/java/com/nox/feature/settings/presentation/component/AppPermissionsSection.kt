@@ -252,7 +252,7 @@ internal fun AppPermissionsSection(
             SettingsRow(
                 icon = FeatherIcons.Shield,
                 title = "Root 权限",
-                subtitle = "受控 root：系统区只读，写共享目录需确认",
+                subtitle = "Root 默认关闭；启用、跨应用数据和跳过确认分别控制",
                 onClick = {
                     showRootDialog = true
                     rootAccessViewModel.refresh()
@@ -261,8 +261,9 @@ internal fun AppPermissionsSection(
                     Text(
                         text = when {
                             rootState.checking -> "检测中"
-                            rootState.available -> "已可用"
-                            else -> "不可用"
+                            rootState.options.enabled && rootState.available -> "已启用"
+                            rootState.options.enabled && rootState.probed -> "Root 不可用"
+                            else -> "已关闭"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -313,9 +314,10 @@ internal fun AppPermissionsSection(
     if (showRootDialog) {
         RootAccessDialog(
             state = rootState,
-            onRefresh = rootAccessViewModel::refresh,
-            onGrantConsent = rootAccessViewModel::grantConsent,
-            onRevokeConsent = rootAccessViewModel::revokeConsent,
+            onRefresh = { rootAccessViewModel.refresh(forceProbe = true) },
+            onSetEnabled = rootAccessViewModel::setEnabled,
+            onSetAllowOtherAppData = rootAccessViewModel::setAllowOtherAppData,
+            onSetSkipCommandConfirmation = rootAccessViewModel::setSkipCommandConfirmation,
             onDismiss = { showRootDialog = false }
         )
     }

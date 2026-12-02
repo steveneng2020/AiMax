@@ -58,7 +58,8 @@ class LegacyMigrationContractTest {
         val stale = LegacyMigrationContract.STALE_DIRS.toSet()
         assertTrue("databases" in stale)
         assertTrue("shared_prefs" in stale)
-        assertTrue("files" in stale)
+        // files 不能整体替换：里面有新包自己的容器 rootfs，搬走会导致容器消失。
+        assertTrue("files" !in stale)
         // 不能把 cache 之类移走：移到备份目录没有意义，还会拖慢迁移。
         assertTrue("cache" !in stale)
     }
@@ -124,5 +125,25 @@ class LegacyMigrationContractTest {
         )
         assertTrue("stage" in LegacyMigrationContract.REQUIRED_MARKERS.joinToString())
         assertTrue("swap" in LegacyMigrationContract.REQUIRED_MARKERS.joinToString())
+    }
+
+    @Test
+    fun staleDirsMustNotContainFiles() {
+        // files 里装着新包自己的容器 rootfs。把它放进 STALE_DIRS 会被整体搬进备份，
+        // 迁移后容器直接消失——这是设计上必须排除的项。
+        assertTrue(
+            "STALE_DIRS 不能包含 files",
+            "files" !in LegacyMigrationContract.STALE_DIRS
+        )
+        // 但 files 下的应用数据仍要迁移，靠 FILES_KEEP 逐项处理。
+        assertTrue("nox" in LegacyMigrationContract.FILES_KEEP)
+    }
+
+    @Test
+    fun staleDirsCoverReplacedAppData() {
+        // 会话库、设置、no_backup 必须被替换，否则新旧数据会混在一起。
+        listOf("databases", "shared_prefs", "no_backup").forEach {
+            assertTrue("STALE_DIRS 应包含 $it", it in LegacyMigrationContract.STALE_DIRS)
+        }
     }
 }

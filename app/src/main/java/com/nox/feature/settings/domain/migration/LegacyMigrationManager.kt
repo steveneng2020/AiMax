@@ -337,11 +337,14 @@ class LegacyMigrationManager @Inject constructor(
                 mv "${'$'}STAGE/${'$'}d" "${'$'}TARGET/${'$'}d" || { echo "ERR install ${'$'}d"; exit 33; }
               fi
             done
-            # files 是合并而非整体替换：容器 rootfs 等未迁移内容必须保留
+            # files 是合并而非整体替换：容器 rootfs 等未迁移内容必须保留。
+            # 目标里的同名项先移进备份再装新的，不能直接 rm -rf——中途失败会永久丢数据。
             if [ -d "${'$'}STAGE/files" ]; then
-              mkdir -p "${'$'}TARGET/files"
+              mkdir -p "${'$'}TARGET/files" "${'$'}BACKUP/files"
               for f in $(ls -1 "${'$'}STAGE/files" 2>/dev/null); do
-                rm -rf "${'$'}TARGET/files/${'$'}f"
+                if [ -e "${'$'}TARGET/files/${'$'}f" ]; then
+                  mv "${'$'}TARGET/files/${'$'}f" "${'$'}BACKUP/files/${'$'}f" || { echo "ERR backup files/${'$'}f"; exit 35; }
+                fi
                 mv "${'$'}STAGE/files/${'$'}f" "${'$'}TARGET/files/${'$'}f" || { echo "ERR install files/${'$'}f"; exit 34; }
               done
             fi

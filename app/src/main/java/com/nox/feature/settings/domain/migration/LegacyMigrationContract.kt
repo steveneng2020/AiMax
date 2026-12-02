@@ -71,7 +71,13 @@ object LegacyMigrationContract {
      * 迁移前从新包目录移走的项：这些是新包首启生成的空数据，留着会和旧数据混在一起。
      * 只移不删，失败时还能退回。
      */
-    val STALE_DIRS = listOf("databases", "shared_prefs", "files", "no_backup")
+    /**
+     * 迁移时整体替换的项（相对数据根）。
+     *
+     * **不包含 `files`**：新包的 `files/` 里装着它自己的容器 rootfs，
+     * 整体搬走会导致迁移后容器消失。`files` 由 [FILES_KEEP] 逐项合并处理。
+     */
+    val STALE_DIRS = listOf("databases", "shared_prefs", "no_backup")
 
     /** 迁移结果状态。 */
     enum class Stage { Idle, Checking, Ready, Running, Verifying, Done, Failed }

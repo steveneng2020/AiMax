@@ -35,7 +35,7 @@
 - **收尾结果不再丢**（LegacyMigrationFinalizer）：状态文件从 `/data/local/tmp`（应用读不到的 shell 数据区）改写到新包自己的 files 目录，并补上 chown 与 restorecon，之前收尾永远报「未找到状态文件」、会话路径重写一次都没执行过。
 - **迁移后 WebView 登录态不再丢**（LegacyMigrationContract）：`app_webview` / `app_textures` 之前在复制列表里却被移除列表漏掉，白复制几百 MB 后被直接删掉。
 - **检查阶段不再白扫 24 GB**（LegacyMigrationManager）：总体积统计排除 `files/rootfs*`，避免同一棵目录被遍历两遍。
-- **迁移后不再因权限自锁**（MigrationBootstrap）：上一版迁移把 `files` 下的项用 `cp -a` 复制，保留了旧包 uid，新包读不了自己的 DataStore，启动即抛 `EACCES` 且进不了设置页自救。现在迁移脚本收尾会校验属主并拒绝写成功状态；App 启动最早期也会自检，只重建价值低的 `datastore`，绝不碰 `nox` 里的技能、插件与记忆。
+- **迁移后不再因权限自锁**（MigrationBootstrap）：上一版迁移把 `files` 下的项复制过来时带上了旧包的 SELinux 类别集，新包读不了自己的 DataStore，启动即抛 `EACCES` 且进不了设置页自救。现在迁移收尾先按本包数据目录的上下文重新打标签，再校验属主；App 启动最早期也会自检，只重建价值低的 `datastore`，绝不碰 `nox` 里的技能、插件与记忆。
 - **容器日志不再刷假错误**（verifyTawcrootInvocation）：`tawcroot argv 不合规范: -- 之后没有命令` 是自检误报——校验放在拼接命令之前，前缀末尾必是 `--`。现在改为命令拼完后校验，真出错才会记。
 
 ## v1.0.8 — 2026-12-01

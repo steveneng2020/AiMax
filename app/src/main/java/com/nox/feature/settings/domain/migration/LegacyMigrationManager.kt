@@ -419,24 +419,45 @@ class LegacyMigrationManager @Inject constructor(
             step own
             NEW_UID=$(stat -c %u "${'$'}TARGET")
             NEW_GID=$(stat -c %g "${'$'}TARGET")
-            # 先 chown 再 restorecon：两个都要做，缺一个都读不了。
+
+            # 先取本包自己的 SELinux 上下文作为样板。
             #
-            # 2026-12-02 实测事故：这里只对 $staleList 做了 chown，`files/` 下的项
-            # 只做了 restorecon。而 files 下的项是用 `cp -a` 从旧包复制的，
-            # **保留了旧包 uid 10696**；新包 uid 是 10664，于是它读不了自己的文件：
-            #   FileNotFoundException: files/datastore/container_prefs.preferences_pb
-            #     open failed: EACCES (Permission denied)
-            # 应用启动即崩，用户连迁移页都进不去自救。
+            # 2026-12-02 根本原因（实测得出）：
+            #   com.aigo uid=10696 → u:...untrusted_app_27:s0:c184,c258,c512,c768
+            #   com.aimax uid=10664 → 类别集（MLS categories）不同
+            # 而 `cp -a` / `cp -r` 都会把**源文件**的类别集带过来，
+            # `restorecon` 只按 path 匹配 file_contexts、**不会按 uid 重算类别**，
+            # 所以无论怎么 restorecon，复制过来的文件都打不开：
+            #   FileNotFoundException: files/datastore/..._preferences_pb
+            #     open failed: EACCES
+            #
+            # 实测验证（容器内）：cp -a 与 cp -r 得到的目标文件上下文
+            # 都等于源文件上下文，证明问题不在 cp 选项、而在标签本身。
+            #
+            # 正确做法：拿本包数据目录自己的上下文当模板（它由系统建，类别一定对），
+            # 用 `chcon -R` 把整棵树刷成同一个。
+            REF_CTX=$(stat -c %C "${'$'}TARGET" 2>/dev/null || echo '')
+            echo "REF_CTX=${'$'}REF_CTX"
+            apply_ctx() {
+              [ -n "${'$'}REF_CTX" ] || return 0
+              [ -e "${'$'}1" ] || return 0
+              # 先按路径修类型（restorecon），再强制刷类别（chcon -R）。
+              # 只做一步都不行：restorecon 修不了类别，chcon 不知道路径该用什么类型。
+              restorecon -R "${'$'}1" 2>/dev/null || true
+              chcon -R "${'$'}REF_CTX" "${'$'}1" 2>/dev/null || true
+            }
+
+            # 先 chown 再打标签：两个都要做，缺一个都读不了。
             for d in $staleList; do
               [ -e "${'$'}TARGET/${'$'}d" ] || continue
               chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
-              restorecon -R "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+              apply_ctx "${'$'}TARGET/${'$'}d"
             done
-            # files 下装进来的子项同样要改属主；rootfs* 不在列表里，不会被递归到。
+            # files 下装进来的子项同样要改属主 + 打标签；rootfs* 不在列表里，不会被递归到。
             for f in $filesKeep; do
               [ -e "${'$'}TARGET/files/${'$'}f" ] || continue
               chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
-              restorecon -R "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+              apply_ctx "${'$'}TARGET/files/${'$'}f"
             done
 
             step workdir
@@ -567,6 +588,18 @@ class LegacyMigrationManager @Inject constructor(
             NEW_GID=${'$'}(stat -c %g "${'$'}TARGET" 2>/dev/null || echo 0)
             [ "${'$'}NEW_UID" != "0" ] || { echo 'ERR cannot read owner'; exit 52; }
             echo "OWNER=${'$'}NEW_UID:${'$'}NEW_GID"
+            # 本包数据目录自己的上下文：由系统创建，MLS 类别一定正确。
+            REF_CTX=$(stat -c %C "${'$'}TARGET" 2>/dev/null || echo '')
+            echo "REF_CTX=${'$'}REF_CTX"
+            # 先按路径修类型，再刷成本包的类别。
+            # 只 restorecon 修不了类别（它按 path 匹配，不按 uid 重算），
+            # 只 chcon 不知道路径该用哪个类型，两步都得做。
+            apply_ctx() {
+              [ -n "${'$'}REF_CTX" ] || return 0
+              [ -e "${'$'}1" ] || return 0
+              restorecon -R "${'$'}1" 2>/dev/null || true
+              chcon -R "${'$'}REF_CTX" "${'$'}1" 2>/dev/null || true
+            }
             # 只对应用自己生成/托管的目录递归：cache 与 code_cache 没必要，
             # rootfs* 体积大且属主本来就该是本包，跳过以缩耗时。
             for d in databases shared_prefs no_backup app_webview app_textures files; do
@@ -576,12 +609,12 @@ class LegacyMigrationManager @Inject constructor(
                 for f in ${LegacyMigrationContract.FILES_KEEP.joinToString(" ")}; do
                   [ -e "${'$'}TARGET/files/${'$'}f" ] || continue
                   chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
-                  restorecon -R "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+                  apply_ctx "${'$'}TARGET/files/${'$'}f"
                   echo "FIXED files/${'$'}f"
                 done
               else
                 chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
-                restorecon -R "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+                apply_ctx "${'$'}TARGET/${'$'}d"
                 echo "FIXED ${'$'}d"
               fi
             done

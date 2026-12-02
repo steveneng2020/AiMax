@@ -118,4 +118,28 @@ object LegacyMigrationContract {
     ) {
         val ok: Boolean get() = problems.isEmpty()
     }
+
+    /**
+     * 迁移脚本的阶段顺序，生成脚本与测试共用同一份定义。
+     *
+     * 顺序的意义：
+     * - `stage` 先把旧数据复制到暂存区，失败时目标仍是完整的；
+     * - `swap` 才动目标，且先把将被替换的项移入备份；
+     * - `own` 改属主；`workdir` 改工作目录名；`stat` 写状态；`restart` 停本包。
+     *
+     * 之前把 copy 直接写成「复制到目标」，中途失败会留下半新半旧的数据目录；
+     * 用枚举固定顺序，改脚本时不可能再把 swap 提到 stage 前面。
+     */
+    enum class Phase { Stop, Stage, Swap, Own, WorkDir, Stat, Restart }
+
+    /** 脚本里必须出现的阶段标记，供测试断言生成结果。 */
+    val REQUIRED_MARKERS = listOf(
+        "step stop",
+        "step stage",
+        "step swap",
+        "step own",
+        "step workdir",
+        "step stat",
+        "step restart",
+    )
 }

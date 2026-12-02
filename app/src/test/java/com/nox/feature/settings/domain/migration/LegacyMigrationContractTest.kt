@@ -94,4 +94,35 @@ class LegacyMigrationContractTest {
         // files 由 FILES_KEEP 逐项挑选，混进 COPY_DIRS 会把整个容器一起搬走。
         assertTrue("files" !in LegacyMigrationContract.COPY_DIRS)
     }
+
+
+
+
+
+    @Test
+    fun migrationPhasesRunInSafeOrder() {
+        // 复制必须发生在改动目标之前；否则中途失败会留下半新半旧的数据目录。
+        val order = LegacyMigrationContract.Phase.entries
+        assertTrue(
+            "Stage 必须在 Swap 之前",
+            order.indexOf(LegacyMigrationContract.Phase.Stage) <
+                order.indexOf(LegacyMigrationContract.Phase.Swap)
+        )
+        assertTrue(
+            "Swap 必须在 Own 之前",
+            order.indexOf(LegacyMigrationContract.Phase.Swap) <
+                order.indexOf(LegacyMigrationContract.Phase.Own)
+        )
+    }
+
+    @Test
+    fun requiredScriptMarkersCoverEveryPhase() {
+        // 每个阶段标记都要有，缺一个说明生成脚本被改漏了。
+        assertEquals(
+            LegacyMigrationContract.Phase.entries.size,
+            LegacyMigrationContract.REQUIRED_MARKERS.size
+        )
+        assertTrue("stage" in LegacyMigrationContract.REQUIRED_MARKERS.joinToString())
+        assertTrue("swap" in LegacyMigrationContract.REQUIRED_MARKERS.joinToString())
+    }
 }

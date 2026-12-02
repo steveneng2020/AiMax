@@ -100,8 +100,16 @@ class SuRunner @Inject constructor() {
      *
      * 迁移需要几十步 shell 操作，无法用单条白名单命令表达；脚本内容由 App 生成，
      * 不拼接任何外部输入，因此不需要经过 [RootTokenizer]。
+     *
+     * @param extraSuArgs 传给 su 的额外参数，例如 `-M`（Magisk 的 mount master）。
      */
-    suspend fun runScript(suPath: String, script: String, timeoutMs: Long): RootExecResult = mutex.withLock {
+    suspend fun runScript(
+        suPath: String,
+        script: String,
+        timeoutMs: Long,
+        extraSuArgs: List<String> = emptyList(),
+        nsenterPid1: Boolean = false
+    ): RootExecResult = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (cachedSuPath != suPath) return@withContext RootExecResult("su 探测状态已变化，拒绝执行", -1)
             val identity = runAt(suPath, listOf("id", "-u"), PROBE_TIMEOUT_MS)
@@ -109,7 +117,7 @@ class SuRunner @Inject constructor() {
                 cachedSuPath = null
                 return@withContext RootExecResult("su 实际 UID 不再是 0，拒绝执行", -1)
             }
-            runScriptAt(suPath, script, timeoutMs)
+            runScriptAt(suPath, script, timeoutMs, extraSuArgs, nsenterPid1)
         }
     }
 
@@ -124,14 +132,27 @@ class SuRunner @Inject constructor() {
     }
 
     /** 脚本走 stdin，不经 shell 命令行参数，避免长度上限与转义问题。 */
-    private fun runScriptAt(suPath: String, script: String, timeoutMs: Long): RootExecResult {
-        val invocation = listOf(suPath, "-c", "PATH=/system/bin:/system/xbin sh -s")
+    private fun runScriptAt(
+        suPath: String,
+        script: String,
+        timeoutMs: Long,
+        extraSuArgs: List<String> = emptyList(),
+        nsenterPid1: Boolean = false
+    ): RootExecResult {
+        // KernelSU 系（含 ReSukiSU）默认把 su 留在应用的 mount 命名空间里，
+        // 那里 /data/user/0 只有本包、/storage 也是应用视图，看不到旧包数据。
+        // 需要时用 nsenter 进入 init 的命名空间再跑脚本。
+        val inner = if (nsenterPid1) {
+            "PATH=/system/bin:/system/xbin nsenter -t 1 -m -- sh -s"
+        } else {
+            "PATH=/system/bin:/system/xbin sh -s"
+        }
+        val invocation = listOf(suPath) + extraSuArgs + listOf("-c", inner)
         var process: Process? = null
         return try {
             process = ProcessBuilder(invocation).redirectErrorStream(true).start()
             process.outputStream.bufferedWriter().use { it.write(script) }
-            val output = readOutput(process, timeoutMs)
-            output
+            readOutput(process, timeoutMs)
         } catch (e: Exception) {
             RootExecResult(e.message ?: "执行失败", -1)
         } finally {

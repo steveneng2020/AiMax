@@ -76,9 +76,14 @@ class LegacyMigrationManager @Inject constructor(
                     IllegalStateException("没有可用的 root，无法读取旧包数据")
                 )
             }
+            // 先定通道：KernelSU 系默认命名空间里看不到别的包，直接跑会得到假阴性。
+            val (channel, notes) = runner.detectChannel()
             val script = """
                 $header
                 step inspect
+                kv SU_UID "$(id -u)"
+                kv LEGACY_DIR "$([ -d "${'$'}LEGACY" ] && echo yes || echo no)"
+                kv WORK_DIR "$([ -d "${'$'}WORK" ] && echo yes || echo no)"
                 if [ ! -d "${'$'}LEGACY" ]; then
                   echo PACKAGE_DIR_MISSING
                   exit 0
@@ -93,22 +98,40 @@ class LegacyMigrationManager @Inject constructor(
                 fi
                 [ -d "${'$'}WORK" ] && echo WORK_DIR_EXISTS
                 [ -d "${'$'}WORK_NEW" ] && echo WORK_TARGET_EXISTS
+                for p in ${LegacyMigrationContract.WORK_DIR_CANDIDATES.joinToString(" ")}; do
+                  if [ -d "${'$'}p" ]; then echo "WORK_FOUND=${'$'}p"; fi
+                done
                 echo INSPECT_DONE
             """.trimIndent()
-            val result = runner.run(script)
+            val result = runner.run(channel, script)
             if (result.output.contains("PACKAGE_DIR_MISSING")) {
                 return@withContext Result.success(
-                    LegacyMigrationContract.LegacySnapshot(installed = false)
+                    LegacyMigrationContract.LegacySnapshot(
+                        installed = false,
+                        channel = channel.label,
+                        diagnostics = notes,
+                        foundWorkDirs = result.output.lineSequence()
+                            .filter { it.startsWith("WORK_FOUND=") }
+                            .map { it.removePrefix("WORK_FOUND=").trim() }
+                            .filter { it.isNotEmpty() }
+                            .toList(),
+                    )
                 )
             }
             if (!result.ok || !result.output.contains("INSPECT_DONE")) {
                 return@withContext Result.failure(
                     IllegalStateException(
-                        "检查旧包失败（退出码 ${result.exitCode}）：${result.output.take(400)}"
+                        "检查旧包失败（${channel.label}，退出码 ${result.exitCode}）：" +
+                            result.output.take(400)
                     )
                 )
             }
             val map = parsePairs(result.output)
+            val found = result.output.lineSequence()
+                .filter { it.startsWith("WORK_FOUND=") }
+                .map { it.removePrefix("WORK_FOUND=").trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
             Result.success(
                 LegacyMigrationContract.LegacySnapshot(
                     installed = true,
@@ -119,6 +142,9 @@ class LegacyMigrationManager @Inject constructor(
                     schemaVersion = map["DB_SCHEMA"]?.toIntOrNull() ?: -1,
                     workDirExists = result.output.contains("WORK_DIR_EXISTS"),
                     workDirTargetExists = result.output.contains("WORK_TARGET_EXISTS"),
+                    channel = channel.label,
+                    diagnostics = notes,
+                    foundWorkDirs = found,
                 )
             )
         }
@@ -130,9 +156,9 @@ class LegacyMigrationManager @Inject constructor(
      * 顺序：停旧包 → 归档新包空数据 → 复制 → 改属主与上下文 → 改名工作目录 → 写状态 → 停本包。
      */
     suspend fun migrate(
-        snapshot: LegacyMigrationContract.LegacySnapshot
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        targetProblem()?.let { return@withContext Result.failure(IllegalStateException(it)) }
+        snapshot: LegacyMigrationContract.LegacySnapshot,
+        workDirRename: Boolean = true
+    ): Result<Unit> = withContext(Dispatchers.IO) {        targetProblem()?.let { return@withContext Result.failure(IllegalStateException(it)) }
         if (!snapshot.installed) {
             return@withContext Result.failure(
                 IllegalStateException(
@@ -159,6 +185,7 @@ class LegacyMigrationManager @Inject constructor(
         val staleList = LegacyMigrationContract.STALE_DIRS.joinToString(" ")
         val script = """
             $header
+            workDirRename=${if (workDirRename) "true" else "false"}
             step stop
             am force-stop ${LegacyMigrationContract.LEGACY_PACKAGE} || true
 
@@ -192,7 +219,9 @@ class LegacyMigrationManager @Inject constructor(
             restorecon -R "${'$'}TARGET" 2>/dev/null || true
 
             step workdir
-            if [ -d "${'$'}WORK" ] && [ ! -d "${'$'}WORK_NEW" ]; then
+            if [ "${'$'}{workDirRename:-true}" != "true" ]; then
+              echo WORK_SKIPPED
+            elif [ -d "${'$'}WORK" ] && [ ! -d "${'$'}WORK_NEW" ]; then
               mv "${'$'}WORK" "${'$'}WORK_NEW"
               echo WORK_RENAMED
             elif [ -d "${'$'}WORK_NEW" ]; then
@@ -229,7 +258,15 @@ class LegacyMigrationManager @Inject constructor(
             am force-stop ${context.packageName} || true
         """.trimIndent()
 
-        val result = runner.run(script, MIGRATE_TIMEOUT_MS)
+        // 复用检查阶段选定的通道：当时能看见旧包目录，执行阶段才可能看得见。
+        val channel = LegacyMigrationRunner.Channel.entries
+            .firstOrNull { it.label == snapshot.channel }
+        if (channel == null) {
+            return@withContext Result.failure(
+                IllegalStateException("未识别检查时的执行通道（${snapshot.channel}），请重新检查后再迁移")
+            )
+        }
+        val result = runner.run(channel, script, MIGRATE_TIMEOUT_MS)
         // 脚本最后一步会杀掉本进程，通常拿不到返回；拿到输出但没有 MIGRATE_DONE 说明中途失败。
         if (!result.output.contains("MIGRATE_DONE")) {
             FileLogger.e(TAG, "迁移脚本失败：${result.output.take(1500)}")

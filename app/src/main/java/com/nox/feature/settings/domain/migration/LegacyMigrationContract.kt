@@ -26,6 +26,17 @@ object LegacyMigrationContract {
     /** 改名后的工作目录。父目录 `AiGo` 保持不变，以便同处放其他项目。 */
     const val LEGACY_WORK_DIR_TARGET = "/storage/emulated/0/Download/AiGo/AiMax开发"
 
+    /**
+     * 用户可能的工作目录候选。各人布局不同，不能假定只有一种。
+     * 迁移页会逐个探测存在哪些，用户也可以手填目录。
+     */
+    val WORK_DIR_CANDIDATES = listOf(
+        "/storage/emulated/0/Download/AiGo/AiGo开发",
+        "/storage/emulated/0/Download/AiMax/AiMax开发",
+        "/storage/emulated/0/Download/AiGo",
+        "/storage/emulated/0/Download/AiMax",
+    )
+
     /** 需要整目录复制的项（相对数据根）。 */
     val COPY_DIRS = listOf(
         "databases",
@@ -59,6 +70,12 @@ object LegacyMigrationContract {
         val workDirTargetExists: Boolean = false,
         /** 旧包 schema 版本；读不到时为 -1（迁移前会用新包 schema 对比）。 */
         val schemaVersion: Int = -1,
+        /** 选中能看见旧包目录的 root 执行通道。 */
+        val channel: String = "",
+        /** 各通道探测结果，失败时直接展示，避免用户只能看到「未检测到」。 */
+        val diagnostics: List<String> = emptyList(),
+        /** 探测到的旧工作目录（多个候选里实际存在的）；空表示都没找到。 */
+        val foundWorkDirs: List<String> = emptyList(),
     )
 
     /** 迁移后逐项核对的结果。 */
@@ -69,7 +86,8 @@ object LegacyMigrationContract {
         val skills: Int = 0,
         /** 迁移后的库 schema；首次启动由 Room 升到当前版本。 */
         val schemaVersion: Int = -1,
-        val workDirRenamed: Boolean = false,
+        /** 旧工作目录改名结果：renamed / skipped / missing / none。 */
+        val workDirAction: String = "none",
         val problems: List<String> = emptyList(),
     ) {
         val ok: Boolean get() = problems.isEmpty()

@@ -60,4 +60,22 @@ class LegacyMigrationContractTest {
         // 不能把 cache 之类移走：移到备份目录没有意义，还会拖慢迁移。
         assertTrue("cache" !in stale)
     }
+
+    @Test
+    fun workDirCandidatesCoverCommonLayoutsWithoutAssumingOne() {
+        val candidates = LegacyMigrationContract.WORK_DIR_CANDIDATES
+        // 不能只列一种：用户布局各不相同，迁移页靠探测来决定显示哪个。
+        assertTrue(candidates.size >= 2)
+        assertTrue(candidates.all { it.startsWith("/storage/emulated/0/Download/") })
+        assertTrue(
+            "旧布局应在候选里",
+            "/storage/emulated/0/Download/AiGo/AiGo开发" in candidates
+        )
+    }
+
+    @Test
+    fun verifyReportDefaultsToNoWorkDirAction() {
+        // 默认不做事：迁移页勾选才会改名，避免替用户改掉他们没预期的目录。
+        assertEquals("none", LegacyMigrationContract.VerifyReport().workDirAction)
+    }
 }

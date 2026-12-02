@@ -240,6 +240,8 @@
     <string name="legacy_migration_size">Legacy data size</string>
     <string name="legacy_migration_workdir">Legacy workspace folder</string>
     <string name="legacy_migration_workdir_missing">Missing</string>
+    <string name="legacy_migration_channel">Root channel</string>
+    <string name="legacy_migration_diagnostics">Channel probe results (why the legacy package is not visible)</string>
     <string name="legacy_migration_recheck">Check again</string>
     <string name="legacy_migration_start">Start migration</string>
     <string name="legacy_migration_confirm_title">Migrate legacy data now?</string>

@@ -48,6 +48,23 @@ object LegacyMigrationContract {
     )
 
     /**
+     * 容器 rootfs 下的可重建大目录（相对 `files/<rootfs>`）。
+     *
+     * `files/rootfs*` 是 26.8 GB 的主体，几乎全是 Gradle 缓存与依赖。
+     * 默认跳过它们：重建只是重新下载依赖，凭空搬几 GB 不划算。
+     */
+    val ROOTFS_SKIP_DIRS = listOf(
+        ".gradle-home/caches",
+        ".gradle-home/wrapper",
+        ".gradle-home/daemon",
+        ".gradle-home/native",
+        ".gradle/caches",
+        ".m2/repository",
+        ".npm",
+        ".cache",
+    )
+
+    /**
      * 迁移前从新包目录移走的项：这些是新包首启生成的空数据，留着会和旧数据混在一起。
      * 只移不删，失败时还能退回。
      */
@@ -76,6 +93,12 @@ object LegacyMigrationContract {
         val diagnostics: List<String> = emptyList(),
         /** 探测到的旧工作目录（多个候选里实际存在的）；空表示都没找到。 */
         val foundWorkDirs: List<String> = emptyList(),
+        /** 各项体积（KB），用于判断哪些该跳。 */
+        val sizeBreakdown: Map<String, Long> = emptyMap(),
+        /** 目标分区可用字节。 */
+        val targetFreeBytes: Long = 0L,
+        /** 跳过可重建大目录后的预计迁移体积。 */
+        val estimatedCopyBytes: Long = 0L,
     )
 
     /** 迁移后逐项核对的结果。 */

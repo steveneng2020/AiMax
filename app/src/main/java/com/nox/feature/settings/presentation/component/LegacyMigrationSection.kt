@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nox.R
+import com.nox.core.ui.AppSwitch
 import com.nox.feature.settings.domain.migration.LegacyMigrationContract
 import com.nox.feature.settings.presentation.LegacyMigrationUiState
 import androidx.compose.ui.res.stringResource
@@ -35,7 +36,8 @@ internal fun LegacyMigrationSection(
     state: LegacyMigrationUiState,
     onInspect: () -> Unit,
     onMigrate: () -> Unit,
-    onDismissResult: () -> Unit
+    onDismissResult: () -> Unit,
+    onToggleRootfs: (Boolean) -> Unit = {}
 ) {
     val snapshot = state.snapshot
     val running = state.running
@@ -134,6 +136,17 @@ internal fun LegacyMigrationSection(
                     subtitle = snapshot.channel
                 )
             }
+            SettingsDivider()
+            SettingsRow(
+                title = stringResource(R.string.legacy_migration_include_rootfs),
+                subtitle = stringResource(R.string.legacy_migration_include_rootfs_hint),
+                trailing = {
+                    AppSwitch(
+                        checked = state.includeRootfs,
+                        onCheckedChange = onToggleRootfs
+                    )
+                }
+            )
         }
 
         // 看不到旧包目录时，把每条通道的观察结果列出来——只显示「未检测到」时

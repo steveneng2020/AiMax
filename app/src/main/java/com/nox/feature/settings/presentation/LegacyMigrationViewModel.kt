@@ -20,6 +20,8 @@ data class LegacyMigrationUiState(
     val error: String? = null,
     /** 上一次迁移收尾留下的结果；非空时页面顶部展示。 */
     val lastResult: String? = null,
+    /** 是否连容器 rootfs（20+ GB）一起搬。默认不搬。 */
+    val includeRootfs: Boolean = false,
 ) {
     val running: Boolean get() = stage == LegacyMigrationContract.Stage.Running
 }
@@ -71,6 +73,10 @@ class LegacyMigrationViewModel @Inject constructor(
         }
     }
 
+    fun setIncludeRootfs(value: Boolean) {
+        _state.update { it.copy(includeRootfs = value) }
+    }
+
     fun migrate() {
         val snapshot = _state.value.snapshot
         if (!snapshot.installed) {
@@ -82,7 +88,7 @@ class LegacyMigrationViewModel @Inject constructor(
             it.copy(stage = LegacyMigrationContract.Stage.Running, error = null, message = "正在迁移…")
         }
         viewModelScope.launch {
-            manager.migrate(snapshot)
+            manager.migrate(snapshot, includeRootfs = _state.value.includeRootfs)
                 .onSuccess {
                     _state.update {
                         it.copy(

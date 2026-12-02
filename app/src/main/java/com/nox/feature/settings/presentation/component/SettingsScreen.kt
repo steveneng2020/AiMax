@@ -1855,7 +1855,8 @@ fun SettingsScreen(
                         state = migrationState,
                         onInspect = migrationViewModel::inspect,
                         onMigrate = { showMigrationConfirm = true },
-                        onDismissResult = migrationViewModel::dismissLastResult
+                        onDismissResult = migrationViewModel::dismissLastResult,
+                        onToggleRootfs = migrationViewModel::setIncludeRootfs
                     )
                     if (showMigrationConfirm) {
                         LegacyMigrationConfirmDialog(

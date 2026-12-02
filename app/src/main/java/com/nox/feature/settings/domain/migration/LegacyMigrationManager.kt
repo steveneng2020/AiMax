@@ -266,69 +266,100 @@ class LegacyMigrationManager @Inject constructor(
             $header
             workDirRename=${if (workDirRename) "true" else "false"}
             includeRootfs=${if (includeRootfs) "true" else "false"}
-            step stop
-            am force-stop ${LegacyMigrationContract.LEGACY_PACKAGE} || true
-
             step guard
             [ -d "${'$'}LEGACY" ] || { echo 'ERR legacy missing'; exit 11; }
             [ "${'$'}TARGET" != "${'$'}LEGACY" ] || { echo 'ERR target equals legacy'; exit 12; }
 
-            step backup
-            rm -rf "${'$'}BACKUP"
-            mkdir -p "${'$'}BACKUP"
+            # Room 的 WAL 仍在写目标 databases：边写边替换会把新库覆盖成损坏状态，
+            # 若边写边替换，新库会被旧 WAL 覆盖成损坏状态。
+            # 先停旧包，避免它在我们复制期间继续写库。
+            step stop
+            am force-stop ${LegacyMigrationContract.LEGACY_PACKAGE} || true
 
-            step detach
-            for d in $staleList; do
-              if [ -e "${'$'}TARGET/${'$'}d" ]; then
-                mv "${'$'}TARGET/${'$'}d" "${'$'}BACKUP/${'$'}d"
-              fi
-            done
+            # 复制到暂存区而不是直接盖到目标：中途失败时目标仍是完整的旧数据。
+            step stage
+            STAGE="${'$'}TARGET.migrate-stage"
+            rm -rf "${'$'}STAGE"
+            mkdir -p "${'$'}STAGE" || { echo 'ERR stage mkdir'; exit 21; }
 
             # cp -a 在部分 SELinux 环境会因无法保留属性失败，退回 cp -r。
-            step copy
             for d in $copyList; do
-              if [ -e "${'$'}LEGACY/${'$'}d" ]; then
-                cp -a "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/${'$'}d" 2>/dev/null || \
-                  cp -r "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/${'$'}d" || { echo "ERR copy ${'$'}d"; exit 13; }
-                echo "COPIED ${'$'}d"
-              fi
+              [ -e "${'$'}LEGACY/${'$'}d" ] || continue
+              cp -a "${'$'}LEGACY/${'$'}d" "${'$'}STAGE/${'$'}d" 2>/dev/null || \
+                cp -r "${'$'}LEGACY/${'$'}d" "${'$'}STAGE/${'$'}d" || { echo "ERR copy ${'$'}d"; exit 22; }
+              echo "COPIED ${'$'}d"
             done
 
             # files 只搬应用数据；rootfs* 是容器系统（20+ GB），由界面选项决定。
-            step copyfiles
-            mkdir -p "${'$'}TARGET/files"
+            mkdir -p "${'$'}STAGE/files"
             for f in $filesKeep; do
-              if [ -e "${'$'}LEGACY/files/${'$'}f" ]; then
-                cp -a "${'$'}LEGACY/files/${'$'}f" "${'$'}TARGET/files/${'$'}f" 2>/dev/null || \
-                  cp -r "${'$'}LEGACY/files/${'$'}f" "${'$'}TARGET/files/${'$'}f" || { echo "ERR copy files/${'$'}f"; exit 14; }
-                echo "COPIED files/${'$'}f"
-              fi
+              [ -e "${'$'}LEGACY/files/${'$'}f" ] || continue
+              cp -a "${'$'}LEGACY/files/${'$'}f" "${'$'}STAGE/files/${'$'}f" 2>/dev/null || \
+                cp -r "${'$'}LEGACY/files/${'$'}f" "${'$'}STAGE/files/${'$'}f" || { echo "ERR copy files/${'$'}f"; exit 23; }
+              echo "COPIED files/${'$'}f"
             done
             if [ "${'$'}{includeRootfs:-false}" = "true" ]; then
               for r in "${'$'}LEGACY"/files/rootfs*; do
                 [ -d "${'$'}r" ] || continue
                 name=$(basename "${'$'}r")
-                cp -a "${'$'}r" "${'$'}TARGET/files/${'$'}name" 2>/dev/null || \
-                  cp -r "${'$'}r" "${'$'}TARGET/files/${'$'}name" || { echo "ERR copy ${'$'}name"; exit 15; }
+                cp -a "${'$'}r" "${'$'}STAGE/files/${'$'}name" 2>/dev/null || \
+                  cp -r "${'$'}r" "${'$'}STAGE/files/${'$'}name" || { echo "ERR copy ${'$'}name"; exit 24; }
                 echo "COPIED ${'$'}name"
               done
             else
               echo ROOTFS_SKIPPED
             fi
 
+            # 暂存区校验：库文件必须存在且非空，否则不动目标。
+            SDB="${'$'}STAGE/databases/nox_agent_db"
+            [ -s "${'$'}SDB" ] || { echo 'ERR staged db missing'; exit 25; }
+            NEW_UID=$(stat -c %u "${'$'}TARGET" 2>/dev/null || echo 0)
+            NEW_GID=$(stat -c %g "${'$'}TARGET" 2>/dev/null || echo 0)
+            chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}STAGE" 2>/dev/null || true
+
+            step swap
+            # 先把目标里将被替换的项移入备份（只移不删，可回滚）。
+            # 旧备份不能直接删：上一轮成功迁移的唯一回滚点就是它，删了就没有退路。
+            # 留一份 .prev，再旧的才清。
+            if [ -d "${'$'}BACKUP" ]; then
+              rm -rf "${'$'}BACKUP.prev"
+              mv "${'$'}BACKUP" "${'$'}BACKUP.prev" 2>/dev/null || rm -rf "${'$'}BACKUP"
+            fi
+            mkdir -p "${'$'}BACKUP" || { echo 'ERR backup mkdir'; exit 31; }
+            for d in $staleList; do
+              if [ -e "${'$'}TARGET/${'$'}d" ]; then
+                mv "${'$'}TARGET/${'$'}d" "${'$'}BACKUP/${'$'}d" || { echo "ERR backup ${'$'}d"; exit 32; }
+              fi
+            done
+            # 就位：暂存区里有的项逐个搬进目标
+            for d in $staleList; do
+              if [ -e "${'$'}STAGE/${'$'}d" ]; then
+                mv "${'$'}STAGE/${'$'}d" "${'$'}TARGET/${'$'}d" || { echo "ERR install ${'$'}d"; exit 33; }
+              fi
+            done
+            # files 是合并而非整体替换：容器 rootfs 等未迁移内容必须保留
+            if [ -d "${'$'}STAGE/files" ]; then
+              mkdir -p "${'$'}TARGET/files"
+              for f in $(ls -1 "${'$'}STAGE/files" 2>/dev/null); do
+                rm -rf "${'$'}TARGET/files/${'$'}f"
+                mv "${'$'}STAGE/files/${'$'}f" "${'$'}TARGET/files/${'$'}f" || { echo "ERR install files/${'$'}f"; exit 34; }
+              done
+            fi
+            rm -rf "${'$'}STAGE"
 
             step own
             NEW_UID=$(stat -c %u "${'$'}TARGET")
             NEW_GID=$(stat -c %g "${'$'}TARGET")
-            chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET"
-            restorecon -R "${'$'}TARGET" 2>/dev/null || true
+            for d in $staleList; do
+              [ -e "${'$'}TARGET/${'$'}d" ] && chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+            done
+            restorecon -R "${'$'}TARGET/databases" "${'$'}TARGET/shared_prefs" "${'$'}TARGET/files" 2>/dev/null || true
 
             step workdir
             if [ "${'$'}{workDirRename:-true}" != "true" ]; then
               echo WORK_SKIPPED
             elif [ -d "${'$'}WORK" ] && [ ! -d "${'$'}WORK_NEW" ]; then
-              mv "${'$'}WORK" "${'$'}WORK_NEW"
-              echo WORK_RENAMED
+              mv "${'$'}WORK" "${'$'}WORK_NEW" && echo WORK_RENAMED || echo WORK_RENAME_FAILED
             elif [ -d "${'$'}WORK_NEW" ]; then
               echo WORK_TARGET_EXISTS_SKIP
             else
@@ -342,7 +373,9 @@ class LegacyMigrationManager @Inject constructor(
               echo "RESULT=OK"
               kv PLUGINS "${'$'}PLUGINS"
               kv SKILLS "${'$'}SKILLS"
+              kv SESSIONS "$(ls -1 "${'$'}TARGET/databases" 2>/dev/null | wc -l)"
               kv WORK_ACTION "$( [ -d "${'$'}WORK_NEW" ] && echo renamed || echo none )"
+              kv BACKUP_PATH "${'$'}BACKUP"
             } > "${'$'}STATUS"
             chmod 0644 "${'$'}STATUS"
             echo MIGRATE_DONE

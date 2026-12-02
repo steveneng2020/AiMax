@@ -3,6 +3,7 @@ package com.nox.feature.settings.domain.migration
 import android.content.Context
 import com.nox.core.util.FileLogger
 import com.nox.feature.agent.data.local.database.AgentDatabase
+import com.nox.feature.agent.data.local.dao.ChatSessionDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,22 +26,38 @@ import javax.inject.Singleton
 @Singleton
 class LegacyMigrationManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val runner: LegacyMigrationRunner
+    private val runner: LegacyMigrationRunner,
+    private val chatSessionDao: ChatSessionDao
 ) {
     companion object {
         private const val TAG = "LegacyMigration"
         private const val SCHEMA_VERSION = AgentDatabase.SCHEMA_VERSION
-        private const val MIGRATE_TIMEOUT_MS = 15 * 60 * 1000L
+
+        /**
+         * 迁移脚本的超时上限。
+         *
+         * 原值 15 分钟不够：一个 28 GB 的旧数据目录要 `cp -a` 两轮（暂存区 + 安装），
+         * 再加 `chown -R` 与 `restorecon -R` 递归几十万文件，真实设备上超过 15 分钟后
+         * `destroyForcibly()` 会把 su 进程腰斩，脚本停在 swap 中段——两边都打不开。
+         */
+        private const val MIGRATE_TIMEOUT_MS = 60 * 60 * 1000L
 
         /** 旧库副本目录名（本包 cacheDir 下）。 */
         private const val INSPECT_DIR_NAME = "legacy-inspect"
 
-        /** 跨进程传递迁移结果：脚本写、下次启动读。放 /data/local/tmp 是因为它不属于任何一个包。 */
-        const val STATUS_FILE = "/data/local/tmp/aimax-migrate.status"
-
         /** 迁移进行中的标记（本包私有），用于下次启动判断是否走收尾。 */
         const val PENDING_MARKER = "legacy-migration-pending"
     }
+
+    /**
+     * 迁移状态文件路径：**新包 filesDir 下**。
+     *
+     * 之前写 `/data/local/tmp/aimax-migrate.status`，但那个目录的 SELinux 标签是
+     * `shell_data_file`，`untrusted_app` 域读不到。脚本只做了 `chmod 0644` 没做 `chcon`，
+     * 所以收尾永远报「未找到状态文件」，`LegacyPathRewriter` 一次都没执行过。
+     */
+    private val statusFile: String
+        get() = File(context.filesDir, LegacyMigrationContract.STATUS_FILE_NAME).absolutePath
 
     private val newDataDir: String get() = "/data/user/0/${context.packageName}"
 
@@ -73,7 +90,7 @@ class LegacyMigrationManager @Inject constructor(
             WORK='${LegacyMigrationContract.LEGACY_WORK_DIR}'
             WORK_NEW='${LegacyMigrationContract.LEGACY_WORK_DIR_TARGET}'
             BACKUP='$backupDir'
-            STATUS='$STATUS_FILE'
+            STATUS='$statusFile'
             INSPECT='$inspectDir'
             INSPECT_ERR='$inspectDir.err'
             step() { echo "STEP $1"; }
@@ -95,13 +112,22 @@ class LegacyMigrationManager @Inject constructor(
                 $header
                 step inspect
                 kv SU_UID "$(id -u)"
+                # 旧包是否真的还装着：data 目录在、但包已经卸载的情况很常见，
+                # 两者含义不同（卸载了才能安全改工作目录名）。
+                if pm list packages 2>/dev/null | grep -q '^package:${LegacyMigrationContract.LEGACY_PACKAGE}${'$'}'; then
+                  kv LEGACY_INSTALLED yes
+                else
+                  kv LEGACY_INSTALLED no
+                fi
                 kv LEGACY_DIR "$([ -d "${'$'}LEGACY" ] && echo yes || echo no)"
                 kv WORK_DIR "$([ -d "${'$'}WORK" ] && echo yes || echo no)"
                 if [ ! -d "${'$'}LEGACY" ]; then
                   echo PACKAGE_DIR_MISSING
                   exit 0
                 fi
-                kv DATA_KB "$(du -sk "${'$'}LEGACY" 2>/dev/null | cut -f1)"
+                # 跳过 files/rootfs*（容器系统，可达 24 GB）：它可重建，且单独统计。
+                # 不排除就会在这里全量遍历一次 24 GB，后面又会遍历一次，白扫两轮。
+                kv DATA_KB "$(du -sk --exclude='files/rootfs*' "${'$'}LEGACY" 2>/dev/null | cut -f1)"
                 TARGET_FREE=$(df -k "${'$'}TARGET" 2>/dev/null | tail -1 | awk '{print ${'$'}4}')
                 kv TARGET_FREE_KB "${'$'}{TARGET_FREE:-0}"
                 for d in ${LegacyMigrationContract.COPY_DIRS.joinToString(" ")}; do
@@ -143,6 +169,10 @@ class LegacyMigrationManager @Inject constructor(
                 fi
                 [ -d "${'$'}WORK" ] && echo WORK_DIR_EXISTS
                 [ -d "${'$'}WORK_NEW" ] && echo WORK_TARGET_EXISTS
+                # 上一轮迁移把工作目录改走了，而旧包还装着：旧包此刻启动必崩。
+                if [ ! -d "${'$'}WORK" ] && [ -d "${'$'}WORK_NEW" ]; then
+                  echo WORK_DIR_RENAMED_AWAY
+                fi
                 for p in ${LegacyMigrationContract.WORK_DIR_CANDIDATES.joinToString(" ")}; do
                   if [ -d "${'$'}p" ]; then echo "WORK_FOUND=${'$'}p"; fi
                 done
@@ -153,6 +183,7 @@ class LegacyMigrationManager @Inject constructor(
                 return@withContext Result.success(
                     LegacyMigrationContract.LegacySnapshot(
                         installed = false,
+                        legacyPackageInstalled = parsePairs(result.output)["LEGACY_INSTALLED"] == "yes",
                         channel = channel.label,
                         diagnostics = notes,
                         foundWorkDirs = result.output.lineSequence()
@@ -196,6 +227,10 @@ class LegacyMigrationManager @Inject constructor(
             Result.success(
                 LegacyMigrationContract.LegacySnapshot(
                     installed = true,
+                    legacyPackageInstalled = map["LEGACY_INSTALLED"] == "yes",
+                    // 工作目录被改走 + 旧包还在 = 旧包启动必崩，需要撤回改名。
+                    needsWorkDirRepair = result.output.contains("WORK_DIR_RENAMED_AWAY") &&
+                        map["LEGACY_INSTALLED"] == "yes",
                     dataBytes = map["DATA_KB"]?.toLongOrNull()?.times(1024) ?: 0L,
                     databaseBytes = dbBytes,
                     sessionCount = sessions,
@@ -216,14 +251,17 @@ class LegacyMigrationManager @Inject constructor(
      * 执行迁移并停掉本进程。
      *
      * 返回 success 表示脚本已把数据就位；真正的核对在下次启动由 [LegacyMigrationFinalizer] 完成。
-     * 顺序：停旧包 → 归档新包空数据 → 复制 → 改属主与上下文 → 改名工作目录 → 写状态 → 停本包。
+     * 顺序：停旧包 → 复制到暂存区 → 换位 → 改属主与上下文 → 改工作目录名 → 写状态 → 停本包。
      *
+     * @param workDirRename 是否把旧工作目录改名。**默认 false**：旧包还装着的时候
+     *   它的所有路径配置都指向原名，改名等于把它的地基抽掉（2026-12-02 事故）。
+     *   即使传 true，脚本内还有一道「旧包仍装着就跳过」的保护。
      * @param includeRootfs 是否连容器 rootfs（可达 20+ GB）一起搬。
      *   默认不搬：新包首启会自建，旧容器里的开发环境可事后单独拷。
      */
     suspend fun migrate(
         snapshot: LegacyMigrationContract.LegacySnapshot,
-        workDirRename: Boolean = true,
+        workDirRename: Boolean = LegacyMigrationContract.WORK_DIR_RENAME_DEFAULT,
         includeRootfs: Boolean = false
     ): Result<Unit> = withContext(Dispatchers.IO) {
         targetProblem()?.let { return@withContext Result.failure(IllegalStateException(it)) }
@@ -280,6 +318,25 @@ class LegacyMigrationManager @Inject constructor(
             step stop
             am force-stop ${LegacyMigrationContract.LEGACY_PACKAGE} || true
 
+            # 看门狗：swap 一开始就把自己停掉。
+            #
+            # 为什么需要：swap 阶段会把 ${'$'}TARGET/databases 改名到 backup，而本进程的
+            # Room 连接还指着那个 inode。不改名进程就会把新事务写进备份目录里的库，
+            # 迁移后的目标库缺少启动以来的写入，用户看到的是「最后几条消息不见了」。
+            # 之前只在脚本最末尾 `step restart` 才停自己，一旦前面某步失败或超时，
+            # 进程就带着被搬空的目录继续跑。
+            #
+            # 用「等标记文件」而不是固定 sleep：stage 阶段可能复制几十分钟，
+            # 那段时期绝不能杀自己（目标未动，杀了就白跑）；只有看到 swap 标记才计时。
+            (
+              i=0
+              while [ ! -f "${'$'}TARGET.migrate-swapping" ] && [ ${'$'}i -lt 3600 ]; do
+                sleep 1; i=${'$'}((i+1))
+              done
+              sleep 20
+              am force-stop ${context.packageName} >/dev/null 2>&1 || true
+            ) >/dev/null 2>&1 &
+
             # 复制到暂存区而不是直接盖到目标：中途失败时目标仍是完整的旧数据。
             step stage
             STAGE="${'$'}TARGET.migrate-stage"
@@ -322,6 +379,8 @@ class LegacyMigrationManager @Inject constructor(
             chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}STAGE" 2>/dev/null || true
 
             step swap
+            # 给看门狗发信号：从现在开始本进程必须在 20 秒内退场。
+            : > "${'$'}TARGET.migrate-swapping" 2>/dev/null || true
             # 先把目标里将被替换的项移入备份（只移不删，可回滚）。
             # 旧备份不能直接删：上一轮成功迁移的唯一回滚点就是它，删了就没有退路。
             # 留一份 .prev，再旧的才清。
@@ -359,12 +418,30 @@ class LegacyMigrationManager @Inject constructor(
             NEW_GID=$(stat -c %g "${'$'}TARGET")
             for d in $staleList; do
               [ -e "${'$'}TARGET/${'$'}d" ] && chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+              # restorecon 只扫实际换过的目录。原先对整个 ${'$'}TARGET/files 递归，
+              # 那里有 rootfs（可达 24 GB、几十万文件），一遍 SELinux 重打标签
+              # 就是几十分钟，直接顶破脚本超时。
+              [ -e "${'$'}TARGET/${'$'}d" ] && restorecon -R "${'$'}TARGET/${'$'}d" 2>/dev/null || true
             done
-            restorecon -R "${'$'}TARGET/databases" "${'$'}TARGET/shared_prefs" "${'$'}TARGET/files" 2>/dev/null || true
+            # files 下只对真正装进来的子项打标签，不碰 rootfs。
+            if [ -d "${'$'}BACKUP/files" ]; then
+              for f in $(ls -1 "${'$'}BACKUP/files" 2>/dev/null); do
+                [ -e "${'$'}TARGET/files/${'$'}f" ] && restorecon -R "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+              done
+            fi
 
             step workdir
-            if [ "${'$'}{workDirRename:-true}" != "true" ]; then
+            # 保护：旧包还装定时绝不动工作目录。
+            # 2026-12-02 事故：默认改名，mv 之后旧包 com.aigo 启动即崩、再也打不开，
+            # 因为它的路径配置全指向旧名。旧包在，就不该替它换地基。
+            LEGACY_STILL_INSTALLED=no
+            if pm list packages 2>/dev/null | grep -q '^package:${LegacyMigrationContract.LEGACY_PACKAGE}${'$'}'; then
+              LEGACY_STILL_INSTALLED=yes
+            fi
+            if [ "${'$'}{workDirRename:-false}" != "true" ]; then
               echo WORK_SKIPPED
+            elif [ "${'$'}LEGACY_STILL_INSTALLED" = "yes" ]; then
+              echo WORK_BLOCKED_LEGACY_INSTALLED
             elif [ -d "${'$'}WORK" ] && [ ! -d "${'$'}WORK_NEW" ]; then
               mv "${'$'}WORK" "${'$'}WORK_NEW" && echo WORK_RENAMED || echo WORK_RENAME_FAILED
             elif [ -d "${'$'}WORK_NEW" ]; then
@@ -376,15 +453,22 @@ class LegacyMigrationManager @Inject constructor(
             step stat
             PLUGINS=$(ls -1 "${'$'}TARGET/files/nox/plugins/installed" 2>/dev/null | wc -l)
             SKILLS=$(ls -1 "${'$'}TARGET/files/nox/skills" 2>/dev/null | wc -l)
+            DB_BYTES=$(stat -c %s "${'$'}TARGET/databases/nox_agent_db" 2>/dev/null || echo 0)
             {
               echo "RESULT=OK"
               kv PLUGINS "${'$'}PLUGINS"
               kv SKILLS "${'$'}SKILLS"
-              kv SESSIONS "$(ls -1 "${'$'}TARGET/databases" 2>/dev/null | wc -l)"
-              kv WORK_ACTION "$( [ -d "${'$'}WORK_NEW" ] && echo renamed || echo none )"
+              kv DB_BYTES "${'$'}DB_BYTES"
+              kv WORK_ACTION "$( [ -d "${'$'}WORK_NEW" ] && [ ! -d "${'$'}WORK" ] && echo renamed || echo none )"
               kv BACKUP_PATH "${'$'}BACKUP"
             } > "${'$'}STATUS"
-            chmod 0644 "${'$'}STATUS"
+            # 状态文件必须能被本包进程读到：chown + restorecon 两样缺一不可。
+            # 原先写 /data/local/tmp 且只 chmod，SELinux 标签是 shell_data_file，
+            # 应用域根本读不了，导致收尾永远报「未找到状态文件」。
+            chown "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}STATUS" 2>/dev/null || true
+            chmod 0640 "${'$'}STATUS" 2>/dev/null || true
+            restorecon "${'$'}STATUS" 2>/dev/null || true
+            rm -f "${'$'}TARGET.migrate-swapping" 2>/dev/null || true
             echo MIGRATE_DONE
 
             step restart
@@ -426,6 +510,70 @@ class LegacyMigrationManager @Inject constructor(
      * 之前统一返回 `-1 to -1`，页面只显示「—」，无法区分「文件没拷过来」
      * 「属主不对读不了」「表名不存在」，导致同一个问题反复试错。
      */
+    /**
+     * 把被上一轮迁移改走的工作目录改回原名。
+     *
+     * 用途：2026-12-02 事故后旧包 `com.aigo` 打不开——它的所有路径配置都还指向
+     * `Download/AiGo/AiGo开发`，而目录已被 `mv` 成 `AiMax开发`，启动时任何一场
+     * 向工作目录的读写失败都会把进程干掉。改回原名是最快、且不动数据的修法。
+     *
+     * 只做两件事：把 `AiMax开发` 改回 `AiGo开发`；把库里指向新名的
+     * `chat_sessions.workspacePath` 改回旧名（否则新包里的会话会显示「工作区不可用」）。
+     * 两边目录同时存在时拒绝执行——那说明有人手动动过，得先人工确认。
+     */
+    suspend fun repairWorkDirRename(): Result<String> = withContext(Dispatchers.IO) {
+        targetProblem()?.let { return@withContext Result.failure(IllegalStateException(it)) }
+        if (!runner.isRootAvailable()) {
+            return@withContext Result.failure(
+                IllegalStateException("没有可用的 root，无法改名工作目录")
+            )
+        }
+        val (channel, notes) = runner.detectChannel()
+        val script = """
+            $header
+            step repair
+            if [ -d "${'$'}WORK" ] && [ -d "${'$'}WORK_NEW" ]; then
+              echo 'ERR both_exist'
+              exit 41
+            fi
+            if [ ! -d "${'$'}WORK_NEW" ]; then
+              echo 'ERR target_missing'
+              exit 42
+            fi
+            if [ -d "${'$'}WORK" ]; then
+              echo 'ERR legacy_exists'
+              exit 43
+            fi
+            mv "${'$'}WORK_NEW" "${'$'}WORK" && echo WORK_RESTORED || { echo 'ERR mv_failed'; exit 44; }
+            echo REPAIR_DONE
+        """.trimIndent()
+        val result = runner.run(channel, script, 10 * 60 * 1000L)
+        if (!result.output.contains("REPAIR_DONE")) {
+            val reason = when {
+                result.output.contains("ERR both_exist") ->
+                    "AiGo开发 与 AiMax开发 同时存在，需人工确认哪个是正本"
+                result.output.contains("ERR target_missing") ->
+                    "${LegacyMigrationContract.LEGACY_WORK_DIR_TARGET} 不存在，无需撤回"
+                result.output.contains("ERR legacy_exists") ->
+                    "${LegacyMigrationContract.LEGACY_WORK_DIR} 已存在，无需撤回"
+                else -> "改名失败（退出码 ${result.exitCode}）：${result.output.take(300)}"
+            }
+            return@withContext Result.failure(IllegalStateException(reason))
+        }
+        // 目录改回后，库里指向新名的会话路径也得跟着回去，否则新包里那些会话显示不可用。
+        val rewritten = runCatching {
+            chatSessionDao.rewriteWorkspacePathPrefix(
+                LegacyMigrationContract.LEGACY_WORK_DIR_TARGET,
+                LegacyMigrationContract.LEGACY_WORK_DIR
+            )
+        }.getOrElse { -1 }
+        Result.success(
+            "工作目录已改回 ${LegacyMigrationContract.LEGACY_WORK_DIR}" +
+                "；重写会话路径 ${if (rewritten >= 0) "$rewritten 条" else "失败"}" +
+                if (notes.isEmpty()) "" else "（通道 ${channel.label}）"
+        )
+    }
+
     private fun countLegacyRows(): Triple<Int, Int, String?> {
         val dir = File(context.cacheDir, INSPECT_DIR_NAME)
         val db = File(dir, "nox_agent_db")

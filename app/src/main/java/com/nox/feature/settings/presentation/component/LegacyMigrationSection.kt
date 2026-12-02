@@ -37,7 +37,9 @@ internal fun LegacyMigrationSection(
     onInspect: () -> Unit,
     onMigrate: () -> Unit,
     onDismissResult: () -> Unit,
-    onToggleRootfs: (Boolean) -> Unit = {}
+    onToggleRootfs: (Boolean) -> Unit = {},
+    onToggleRenameWorkDir: (Boolean) -> Unit = {},
+    onRepairWorkDir: () -> Unit = {}
 ) {
     val snapshot = state.snapshot
     val running = state.running
@@ -138,6 +140,22 @@ internal fun LegacyMigrationSection(
             }
             SettingsDivider()
             SettingsRow(
+                title = stringResource(R.string.legacy_migration_rename_workdir),
+                subtitle = if (state.renameBlocked) {
+                    stringResource(R.string.legacy_migration_rename_workdir_blocked)
+                } else {
+                    stringResource(R.string.legacy_migration_rename_workdir_hint)
+                },
+                trailing = {
+                    AppSwitch(
+                        checked = state.renameWorkDir && !state.renameBlocked,
+                        onCheckedChange = onToggleRenameWorkDir,
+                        enabled = !state.renameBlocked
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
                 title = stringResource(R.string.legacy_migration_include_rootfs),
                 subtitle = stringResource(R.string.legacy_migration_include_rootfs_hint),
                 trailing = {
@@ -182,6 +200,21 @@ internal fun LegacyMigrationSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
+        }
+        // 旧包已经因为工作目录被改走而打不开时，给一条明确的救急入口。
+        if (snapshot.needsWorkDirRepair) {
+            SettingsGroup {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.legacy_migration_workdir_broken),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    TextButton(onClick = onRepairWorkDir, enabled = !running) {
+                        Text(stringResource(R.string.legacy_migration_workdir_repair))
+                    }
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onInspect, enabled = !running) {

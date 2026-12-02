@@ -250,7 +250,12 @@
     <string name="legacy_migration_recheck">Check again</string>
     <string name="legacy_migration_start">Start migration</string>
     <string name="legacy_migration_confirm_title">Migrate legacy data now?</string>
-    <string name="legacy_migration_confirm_body">This stops both packages, copies com.aigo data into com.aimax, and renames Download/AiGo/AiGo开发 to Download/AiGo/AiMax开发. Current empty data is kept in a backup folder. Fully quit and reopen the app afterwards.</string>
+    <string name="legacy_migration_confirm_body">This stops both packages and copies com.aigo data into com.aimax. Current empty data is kept in a backup folder. Fully quit and reopen the app afterwards.</string>
+    <string name="legacy_migration_rename_workdir">Also rename the workspace folder to AiMax开发</string>
+    <string name="legacy_migration_rename_workdir_hint">Off by default. After renaming, the legacy com.aigo package can no longer find its paths and crashes on next launch. Enable only when the legacy package is no longer needed.</string>
+    <string name="legacy_migration_rename_workdir_blocked">The legacy package is still installed, so this is forced off. Uninstall it first if you really want the rename.</string>
+    <string name="legacy_migration_workdir_broken">The workspace folder was renamed while the legacy package is still installed — it can no longer launch. Tap below to rename it back.</string>
+    <string name="legacy_migration_workdir_repair">Undo the rename and fix the legacy package</string>
     <string name="legacy_migration_confirm_action">Migrate</string>
     <string name="settings_session_management">Session Management</string>
     <string name="settings_session_detail">Session Messages</string>

@@ -146,4 +146,34 @@ class LegacyMigrationContractTest {
             assertTrue("STALE_DIRS 应包含 $it", it in LegacyMigrationContract.STALE_DIRS)
         }
     }
+
+    @Test
+    fun staleDirsCoverEveryCopiedDir() {
+        // 2026-12-02：COPY_DIRS 里的 app_webview / app_textures 不在 STALE_DIRS 里，
+        // 白复制几百 MB 后被 `rm -rf $STAGE` 直接扔掉。两个列表必须一致。
+        val copied = LegacyMigrationContract.COPY_DIRS.toSet()
+        val stale = LegacyMigrationContract.STALE_DIRS.toSet()
+        assertEquals(
+            "COPY_DIRS 与 STALE_DIRS 必须相同，否则复制完的目录会被丢掉",
+            copied, stale
+        )
+    }
+
+    @Test
+    fun workDirRenameIsOffByDefault() {
+        // 2026-12-02 事故：默认改名，`mv` 之后旧包 com.aigo 启动即崩、再也打不开。
+        // 默认必须是 false，且在 migrate() 签名里作为默认值使用。
+        assertEquals(false, LegacyMigrationContract.WORK_DIR_RENAME_DEFAULT)
+    }
+
+    @Test
+    fun statusFileLivesInAppFilesDir() {
+        // 不能写 /data/local/tmp：那里的 SELinux 标签是 shell_data_file，
+        // untrusted_app 域读不到，收尾会永远报「未找到状态文件」。
+        assertEquals("legacy-migration.status", LegacyMigrationContract.STATUS_FILE_NAME)
+        assertTrue(
+            "状态文件名不能带路径分隔符（要落在 filesDir 下）",
+            !LegacyMigrationContract.STATUS_FILE_NAME.contains('/')
+        )
+    }
 }

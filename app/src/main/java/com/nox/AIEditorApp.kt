@@ -311,6 +311,10 @@ class AIEditorApp : Application(), Configuration.Provider {
         appScope.launch {
             runCatching { legacyMigrationFinalizer.finalizeIfNeeded() }
                 .onFailure { FileLogger.w(TAG, "迁移收尾失败：${it.message}") }
+            // 旧包已经因为工作目录被改名而打不开时，必须在启动时主动改回去。
+            // 用户根本打不开旧包去找设置页里的按钮，只能由新包替它止血。
+            runCatching { legacyMigrationFinalizer.repairRenamedWorkDirIfNeeded() }
+                .onFailure { FileLogger.w(TAG, "撤回工作目录改名失败：${it.message}") }
         }
         registerForegroundTracking()
         logDeviceInfo()

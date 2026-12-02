@@ -27,6 +27,22 @@ object LegacyMigrationContract {
     const val LEGACY_WORK_DIR_TARGET = "/storage/emulated/0/Download/AiGo/AiMax开发"
 
     /**
+     * 迁移时是否默认改工作目录名。**默认 false**。
+     *
+     * 2026-12-02 事故：默认 true，迁移脚本 `mv` 了工作目录，旧包 `com.aigo`
+     * 启动就崩、之后再打不开。旧包还装着的时候，它的所有路径配置都指向原名，
+     * 改名等于把它的地基抽掉。真正想改名应该等旧包卸载之后单独做。
+     */
+    const val WORK_DIR_RENAME_DEFAULT = false
+
+    /** 迁移状态文件名（落在新包 filesDir 下）。
+     *
+     * 不能放 `/data/local/tmp`：那里属 `shell_data_file`，`untrusted_app` 域读不到，
+     * 收尾逻辑会永远走「未找到状态文件」分支，路径重写从来没执行过。
+     */
+    const val STATUS_FILE_NAME = "legacy-migration.status"
+
+    /**
      * 用户可能的工作目录候选。各人布局不同，不能假定只有一种。
      * 迁移页会逐个探测存在哪些，用户也可以手填目录。
      */
@@ -77,7 +93,15 @@ object LegacyMigrationContract {
      * **不包含 `files`**：新包的 `files/` 里装着它自己的容器 rootfs，
      * 整体搬走会导致迁移后容器消失。`files` 由 [FILES_KEEP] 逐项合并处理。
      */
-    val STALE_DIRS = listOf("databases", "shared_prefs", "no_backup")
+    val STALE_DIRS = listOf(
+        "databases",
+        "shared_prefs",
+        "no_backup",
+        // 这两个在 COPY_DIRS 里复制了却不进 STALE_DIRS，会被 `rm -rf $STAGE`
+        // 直接扔掉（白复制几百 MB，WebView 登录态丢失）。两边必须一致。
+        "app_webview",
+        "app_textures",
+    )
 
     /** 迁移结果状态。 */
     enum class Stage { Idle, Checking, Ready, Running, Verifying, Done, Failed }
@@ -86,6 +110,13 @@ object LegacyMigrationContract {
     data class LegacySnapshot(
         val packageName: String = LEGACY_PACKAGE,
         val installed: Boolean = false,
+        /** 旧包是否仍装在设备上（`pm list packages` 有没有它）。 */
+        val legacyPackageInstalled: Boolean = false,
+        /**
+         * 上一轮迁移把工作目录改走了、而旧包还装着——旧包此刻启动必崩。
+         * 界面据此显示「撤销改名」按钮，收尾逻辑据此自动修回。
+         */
+        val needsWorkDirRepair: Boolean = false,
         val versionName: String? = null,
         val versionCode: Long = 0L,
         val dataBytes: Long = 0L,

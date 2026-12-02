@@ -250,7 +250,12 @@
     <string name="legacy_migration_recheck">重新检查</string>
     <string name="legacy_migration_start">开始迁移</string>
     <string name="legacy_migration_confirm_title">确认迁移旧版数据？</string>
-    <string name="legacy_migration_confirm_body">将停止旧包与新包进程，把 com.aigo 的数据复制到 com.aimax，并把 Download/AiGo/AiGo开发 改名为 Download/AiGo/AiMax开发。当前新包的空数据会移入 backup 目录保留。迁移完成后需要彻底退出并重新打开应用。</string>
+    <string name="legacy_migration_confirm_body">将停止旧包与新包进程，把 com.aigo 的数据复制到 com.aimax。当前新包的空数据会移入 backup 目录保留。迁移完成后需要彻底退出并重新打开应用。</string>
+    <string name="legacy_migration_rename_workdir">同时把工作目录改名为 AiMax开发</string>
+    <string name="legacy_migration_rename_workdir_hint">默认关闭。改名后旧包 com.aigo 的路径配置会失效，它下次启动会直接闪退。只有确认不再使用旧包时才打开。</string>
+    <string name="legacy_migration_rename_workdir_blocked">旧包仍安装在设备上，已强制关闭。请先卸载旧包再考虑改名。</string>
+    <string name="legacy_migration_workdir_broken">检测到工作目录已被改名，而旧包仍在设备上——旧包现在无法启动。点下面的按钮改回去。</string>
+    <string name="legacy_migration_workdir_repair">撤回改名，修复旧包</string>
     <string name="legacy_migration_confirm_action">开始迁移</string>
     <string name="settings_session_management">会话管理</string>
     <string name="settings_session_detail">会话内容</string>

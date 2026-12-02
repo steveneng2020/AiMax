@@ -86,4 +86,40 @@ class TawcrootArgvTest {
         val ok = listOf("/tawc", "-r", "/rootfs", "-b", "/sys:/sys:ro", "--", "/bin/sh")
         assertEquals(emptyList<String>(), tawcrootArgvProblems(ok))
     }
+
+    /**
+     * 2026-12-02 误报事故：构建前缀的函数把自检放在了 `argv.add("--")` 之后、
+     * 而客户机命令由调用方追加。前缀阶段 argv 末尾必是 `--`，
+     * 于是每一条 tawcroot 命令都会记一条「`--` 之后没有命令」的错误日志，
+     * 排查真实故障时被这条噪音带偏了一整轮。
+     *
+     * 这条测试锁住的是「前缀本身被判定为不合规」这个可观察事实：
+     * 只要前缀形态依旧会报错，就说明有人又把校检挪回前缀阶段了。
+     */
+    @Test
+    fun barePrefixIsIncompleteByDefinition() {
+        val prefix = argv("--")
+        assertTrue(
+            "前缀本身就以 `--` 结尾，必然被报错——所以校检不能放在前缀函数里",
+            tawcrootArgvProblems(prefix).any { it.contains("没有命令") }
+        )
+        // 补上命令后必须立刻变合法，这是调用方追加命令后应该看到的结果。
+        assertEquals(emptyList<String>(), tawcrootArgvProblems(prefix + listOf("/bin/sh")))
+    }
+
+    /**
+     * 两分支拼接后都必须合规：终端/命令执行走 `shell -c <cmd>`，
+     * 分离流的 stdio 走 `sh -c 'exec "$0" "$@"' program args…`。
+     * 两者都可能因为漏加尾部内容而退化成「`--` 之后没有命令」。
+     */
+    @Test
+    fun bothInvocationShapesAreCompliantOnceCommandIsAppended() {
+        val shellC = argv("--") + listOf("/bin/bash", "-c", "cd /root/workspace; ls")
+        assertEquals(emptyList<String>(), tawcrootArgvProblems(shellC))
+
+        val stdio = argv("--") + listOf(
+            "/bin/sh", "-c", "exec \"$0\" \"$@\"", "python3", "-V"
+        )
+        assertEquals(emptyList<String>(), tawcrootArgvProblems(stdio))
+    }
 }

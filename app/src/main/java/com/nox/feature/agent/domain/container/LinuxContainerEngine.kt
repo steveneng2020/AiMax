@@ -738,6 +738,8 @@ class LinuxContainerEngine @Inject constructor(
                 argv.add(program)
                 argv.addAll(programArgs)
             }
+            // 命令已拼完，此时校验才有效（`--` 之后必须有内容）。
+            verifyTawcrootInvocation(argv, "buildStdioInvocation")
             return ProotInvocation(
                 argv,
                 buildContainerEnv(profile) + profile.env + extraEnv,
@@ -805,6 +807,7 @@ class LinuxContainerEngine @Inject constructor(
             argv.add(defaultShell())
             argv.add("-c")
             argv.add("cd /root/workspace 2>/dev/null; $command")
+            verifyTawcrootInvocation(argv, "buildProotInvocation")
             return ProotInvocation(
                 argv,
                 buildContainerEnv(currentProfile) + currentProfile.env,
@@ -869,15 +872,28 @@ class LinuxContainerEngine @Inject constructor(
         // 缺这个 `--` 时它会把第一个命令参数（/bin/sh）当成未知选项，直接以
         // `tawcroot: unknown option: /bin/sh` 退出——容器里所有命令全失效。
         // PRoot 不需要这个分隔符，所以这行是 tawcroot 分支独有的。
+        //
+        // 注意：自检**不在这里做**。本函数只负责前缀，客户机命令由调用方追加，
+        // 此刻 argv 末尾必是 `--`，就地校检会 100% 报「`--` 之后没有命令」，
+        // 那是假阳性——2026-12-02 排查时被这条噪音带偏了一整轮。
+        // 真正的校验在 [verifyTawcrootInvocation]，由调用方在拼完命令后调。
         argv.add("--")
 
-        // 自检：argv 一旦不符规范，容器里所有命令都会失效且报错难懂。
-        // 构建期就记一条错误日志，把问题暴露在日志里而不是等用户撞上。
-        tawcrootArgvProblems(argv).takeIf { it.isNotEmpty() }?.let { problems ->
-            FileLogger.e(TAG, "tawcroot argv 不合规范: ${problems.joinToString("；")}（argv=$argv）")
-        }
-
         return argv
+    }
+
+    /**
+     * 对**最终** argv（已追加客户机命令）做 tawcroot 规范校验，返回不合规项。
+     *
+     * 为什么拆出来：`--` 之后的命令由各调用方追加，前缀函数里看不到，
+     * 在前缀阶段校验会把一个永远成立的前缀误判成错误。
+     */
+    private fun verifyTawcrootInvocation(argv: List<String>, caller: String): List<String> {
+        val problems = tawcrootArgvProblems(argv)
+        if (problems.isNotEmpty()) {
+            FileLogger.e(TAG, "tawcroot argv 不合规范（$caller）: ${problems.joinToString("；")}（argv=$argv）")
+        }
+        return problems
     }
 
     /**

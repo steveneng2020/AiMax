@@ -105,6 +105,33 @@ internal fun LegacyMigrationSection(
                     stringResource(R.string.legacy_migration_workdir_missing)
                 }
             )
+            if (snapshot.channel.isNotEmpty()) {
+                SettingsDivider()
+                SettingsRow(
+                    title = stringResource(R.string.legacy_migration_channel),
+                    subtitle = snapshot.channel
+                )
+            }
+        }
+
+        // 看不到旧包目录时，把每条通道的观察结果列出来——只显示「未检测到」时
+        // 用户和开发者都无法判断是没装、没 root，还是 root 命名空间被隔离。
+        if (!snapshot.installed && snapshot.diagnostics.isNotEmpty()) {
+            SettingsGroup {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.legacy_migration_diagnostics),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    snapshot.diagnostics.forEach { line ->
+                        Text(
+                            text = "• $line",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
         }
 
         state.error?.let { error ->

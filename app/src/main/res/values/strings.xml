@@ -240,6 +240,8 @@
     <string name="legacy_migration_size">旧包数据大小</string>
     <string name="legacy_migration_workdir">旧工作目录</string>
     <string name="legacy_migration_workdir_missing">不存在</string>
+    <string name="legacy_migration_channel">Root 执行通道</string>
+    <string name="legacy_migration_diagnostics">各通道探测结果（用于排查为什么看不到旧包）</string>
     <string name="legacy_migration_recheck">重新检查</string>
     <string name="legacy_migration_start">开始迁移</string>
     <string name="legacy_migration_confirm_title">确认迁移旧版数据？</string>

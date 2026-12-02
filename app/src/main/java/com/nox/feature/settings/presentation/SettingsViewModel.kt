@@ -1942,10 +1942,11 @@ class SettingsViewModel @Inject constructor(
     private fun startDownload(target: UpdateCheckUiState.NewVersion) {
         val asset = target.asset
         if (asset == null) {
-            // Release 没挂 APK 资产（或资产命名不认识）：只能引导去浏览器下载
+            // Release 没挂 APK 资产 / 资产命名不认识 / 检查走了 atom 备用通道（不携带资产列表）。
+            // 这里必须和「文件本身不是 APK」用不同的文案：共用一条会把「被限流」误导成「下载坏了」。
             _updateCheckState.value = UpdateCheckUiState.DownloadFailed(
                 previous = target,
-                message = context.getString(R.string.about_update_verify_not_apk)
+                message = context.getString(R.string.about_update_no_asset)
             )
             return
         }

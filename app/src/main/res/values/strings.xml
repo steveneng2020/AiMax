@@ -695,6 +695,7 @@
     <string name="about_update_download_failed">下载失败</string>
     <string name="about_update_download_failed_hint">可在「设置 → 关于 → 下载镜像源」更换镜像后重试</string>
     <string name="about_update_retry">重试</string>
+    <string name="about_update_no_asset">没拿到安装包地址：更新检查可能被 GitHub 限流。请稍后重试，或点「浏览器下载」直接取包。</string>
     <string name="about_update_verify_not_apk">下载到的文件不是有效安装包</string>
     <string name="about_update_verify_package">安装包与当前应用不匹配</string>
     <string name="about_update_verify_signature">安装包签名与当前应用不一致，请改用浏览器下载</string>

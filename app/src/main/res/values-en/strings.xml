@@ -683,6 +683,7 @@
     <string name="about_update_download_failed">Download failed</string>
     <string name="about_update_download_failed_hint">Change the mirror in Settings → About → Download mirror and retry</string>
     <string name="about_update_retry">Retry</string>
+    <string name="about_update_no_asset">No download URL: the update check was likely rate-limited by GitHub. Retry later, or use "Open in browser" to get the APK.</string>
     <string name="about_update_verify_not_apk">The downloaded file is not a valid package</string>
     <string name="about_update_verify_package">The package does not match this app</string>
     <string name="about_update_verify_signature">Package signature differs from this app — download in browser instead</string>

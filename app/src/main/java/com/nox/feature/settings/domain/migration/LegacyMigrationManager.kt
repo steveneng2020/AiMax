@@ -32,6 +32,9 @@ class LegacyMigrationManager @Inject constructor(
         private const val SCHEMA_VERSION = AgentDatabase.SCHEMA_VERSION
         private const val MIGRATE_TIMEOUT_MS = 15 * 60 * 1000L
 
+        /** 旧库副本目录名（本包 cacheDir 下）。 */
+        private const val INSPECT_DIR_NAME = "legacy-inspect"
+
         /** 跨进程传递迁移结果：脚本写、下次启动读。放 /data/local/tmp 是因为它不属于任何一个包。 */
         const val STATUS_FILE = "/data/local/tmp/aimax-migrate.status"
 
@@ -43,6 +46,14 @@ class LegacyMigrationManager @Inject constructor(
 
     /** 上一次尝试留下的现场；下次迁移前会整体删除重建。 */
     private val backupDir: String get() = "$newDataDir.migrate-backup"
+
+    /**
+     * 检查阶段临时存放旧库副本的目录（本包 cacheDir）。
+     *
+     * 放 cacheDir 而不是 filesDir：属主天然是本包，root 复制进去后进程直接可读，
+     * 不必再 chown；且系统清理缓存时自动回收，不会留下垃圾。
+     */
+    private val inspectDir: String get() = File(context.cacheDir, INSPECT_DIR_NAME).absolutePath
 
     /** 迁移只能在改名后的新包里执行。 */
     private fun targetProblem(): String? = when {
@@ -63,6 +74,8 @@ class LegacyMigrationManager @Inject constructor(
             WORK_NEW='${LegacyMigrationContract.LEGACY_WORK_DIR_TARGET}'
             BACKUP='$backupDir'
             STATUS='$STATUS_FILE'
+            INSPECT='$inspectDir'
+            INSPECT_ERR='$inspectDir.err'
             step() { echo "STEP $1"; }
             kv() { echo "$1=$2"; }
         """.trimIndent()
@@ -106,11 +119,23 @@ class LegacyMigrationManager @Inject constructor(
                 if [ -f "${'$'}DB" ]; then
                   kv DB_BYTES "$(stat -c %s "${'$'}DB")"
                   kv DB_SCHEMA "$(head -c 64 "${'$'}DB" | od -An -tu4 -j60 -N4 2>/dev/null | tr -d ' ')"
-                  # 把库拷到本包目录（不拷 -wal/-shm，只要计数）：
-                  # 宿主机没有 sqlite3，本包有 SQLite，计数交给 Kotlin 做。
-                  mkdir -p "${'$'}TARGET/.legacy-inspect" 2>/dev/null
-                  cp "${'$'}DB" "${'$'}TARGET/.legacy-inspect/nox_agent_db" 2>/dev/null && \
+                  # 宿主机没有 sqlite3，本包有 SQLite：把库拷到 cacheDir 让 Kotlin 精确计数。
+                  # 必须 chown/chmod：root 复制出来的文件属主是 root、权限 600，
+                  # 本包进程读不了，会静默退化成「读不到」。
+                  APP_UID=$(stat -c %u "${'$'}TARGET" 2>/dev/null || echo 0)
+                  mkdir -p "${'$'}INSPECT" 2>"${'$'}INSPECT_ERR" || true
+                  if cp "${'$'}DB" "${'$'}INSPECT/nox_agent_db" 2>"${'$'}INSPECT_ERR"; then
+                    # -wal/-shm 一并带上，否则最近写入的行看不到
+                    [ -f "${'$'}{DB}-wal" ] && cp "${'$'}{DB}-wal" "${'$'}INSPECT/nox_agent_db-wal" 2>/dev/null || true
+                    [ -f "${'$'}{DB}-shm" ] && cp "${'$'}{DB}-shm" "${'$'}INSPECT/nox_agent_db-shm" 2>/dev/null || true
+                    chown -R "${'$'}APP_UID:${'$'}APP_UID" "${'$'}INSPECT" 2>/dev/null || true
+                    chmod -R 0700 "${'$'}INSPECT" 2>/dev/null || true
+                    chmod 0600 "${'$'}INSPECT"/* 2>/dev/null || true
                     echo DB_STAGED
+                    echo "INSPECT_OWNER=$(stat -c %u "${'$'}INSPECT/nox_agent_db" 2>/dev/null || echo '?')"
+                  else
+                    echo "DB_COPY_FAILED=$(head -c 200 "${'$'}INSPECT_ERR" 2>/dev/null | tr '\n' ' ')"
+                  fi
                 fi
                 [ -d "${'$'}WORK" ] && echo WORK_DIR_EXISTS
                 [ -d "${'$'}WORK_NEW" ] && echo WORK_TARGET_EXISTS
@@ -154,7 +179,16 @@ class LegacyMigrationManager @Inject constructor(
                 .associate { it.key.removePrefix("SIZE_") to (it.value.toLongOrNull() ?: 0L) }
             val dbBytes = map["DB_BYTES"]?.toLongOrNull() ?: 0L
             // 计数用 App 自己的 SQLite 读算：宿主机没有 sqlite3，grep 数不准（会数到触发器 SQL）。
-            val (sessions, providers) = countLegacyRows()
+            val (sessions, providers, countError) = countLegacyRows()
+            val diag = notes + buildList {
+                countError?.let { add("计数：$it") }
+                result.output.lineSequence()
+                    .firstOrNull { it.startsWith("DB_COPY_FAILED=") }
+                    ?.let { add(it.removePrefix("DB_COPY_FAILED=")) }
+                result.output.lineSequence()
+                    .firstOrNull { it.startsWith("INSPECT_OWNER=") }
+                    ?.let { add("旧库副本属主 uid=${it.removePrefix("INSPECT_OWNER=")}") }
+            }
             Result.success(
                 LegacyMigrationContract.LegacySnapshot(
                     installed = true,
@@ -166,7 +200,7 @@ class LegacyMigrationManager @Inject constructor(
                     workDirExists = result.output.contains("WORK_DIR_EXISTS"),
                     workDirTargetExists = result.output.contains("WORK_TARGET_EXISTS"),
                     channel = channel.label,
-                    diagnostics = notes,
+                    diagnostics = diag,
                     foundWorkDirs = found,
                     sizeBreakdown = sizes,
                     targetFreeBytes = (map["TARGET_FREE_KB"]?.toLongOrNull() ?: 0L) * 1024,
@@ -345,26 +379,45 @@ class LegacyMigrationManager @Inject constructor(
      * 宿主机没有 `sqlite3`，而 `grep` 会把触发器/建表语句里的
      * `INSERT INTO chat_sessions` 一起数进去，得出虚假的小数字。
      */
-    private fun countLegacyRows(): Pair<Int, Int> {
-        val staged = File(File(context.filesDir.parentFile, "io"), "x")
-        // 库暂存在本包数据目录下，由 migrate 脚本的 target 路径写入。
-        val dir = File(context.filesDir, "../.legacy-inspect").canonicalFile
+    /**
+     * 用本包进程的 SQLite 读旧库副本，精确数会话与供应商。
+     *
+     * 失败时**不吞异常**：返回具体原因，界面直接展示。
+     * 之前统一返回 `-1 to -1`，页面只显示「—」，无法区分「文件没拷过来」
+     * 「属主不对读不了」「表名不存在」，导致同一个问题反复试错。
+     */
+    private fun countLegacyRows(): Triple<Int, Int, String?> {
+        val dir = File(context.cacheDir, INSPECT_DIR_NAME)
         val db = File(dir, "nox_agent_db")
-        if (!db.isFile || db.length() <= 0L) return -1 to -1
+        if (!db.isFile) {
+            return Triple(
+                -1, -1,
+                "旧库副本不存在：${db.absolutePath}（root 复制阶段未成功，dir exists=${dir.exists()}）"
+            )
+        }
+        if (db.length() <= 0L) return Triple(-1, -1, "旧库副本为空：${db.length()} 字节")
+        if (!db.canRead()) return Triple(-1, -1, "旧库副本不可读（属主/权限问题）：${db.absolutePath}")
         return runCatching {
             android.database.sqlite.SQLiteDatabase.openDatabase(
                 db.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
-            ).use { db0 ->
-                fun count(table: String, where: String = ""): Int =
-                    db0.rawQuery("SELECT count(*) FROM $table $where", null).use { c ->
+            ).use { conn ->
+                fun count(table: String): Int =
+                    conn.rawQuery("SELECT count(*) FROM $table", null).use { c ->
                         if (c.moveToFirst()) c.getInt(0) else -1
                     }
-                val sessions = count("chat_sessions", "WHERE deletedAt IS NULL")
-                val providers = count("ai_providers")
-                sessions to providers
+                // 不加 WHERE：旧库未必有 deletedAt 这类列，加了会让整条查询抛异常，
+                // 把「读不到」误报成「0 个会话」。
+                Triple(count("chat_sessions"), count("ai_providers"), null as String?)
             }
-        }.getOrElse { -1 to -1 }
-            .also { runCatching { db.delete() } }
+        }.getOrElse { e ->
+            Triple(-1, -1, "读取旧库失败：${e.javaClass.simpleName}: ${e.message}")
+        }.also {
+            // 副本用完即删：里面是完整聊天记录，不该长期留在 cacheDir。
+            runCatching {
+                dir.listFiles()?.forEach { f -> f.delete() }
+                dir.delete()
+            }
+        }
     }
 
     private fun parsePairs(output: String): Map<String, String> = output.lineSequence()

@@ -463,6 +463,30 @@ class LegacyMigrationManager @Inject constructor(
             PLUGINS=$(ls -1 "${'$'}TARGET/files/nox/plugins/installed" 2>/dev/null | wc -l)
             SKILLS=$(ls -1 "${'$'}TARGET/files/nox/skills" 2>/dev/null | wc -l)
             DB_BYTES=$(stat -c %s "${'$'}TARGET/databases/nox_agent_db" 2>/dev/null || echo 0)
+
+            # 收尾自检：属主必须真的是本包。
+            #
+            # 2026-12-02 事故：chown 只对 STALE_DIRS 做了，files 下漏了，
+            # 而 cp -a 保留了旧包属主，导致新包启动 EACCES。
+            # 这里在写状态前把真实属主与预期值对比一次，
+            # 不符就写 RESULT=OWNER_MISMATCH，让上层直接报错而不是静默成功。
+            OWN_BAD=0
+            for probe in \
+              "${'$'}TARGET/databases/nox_agent_db" \
+              "${'$'}TARGET/files/datastore" \
+              "${'$'}TARGET/files/nox"; do
+              [ -e "${'$'}probe" ] || continue
+              ACTUAL=$(stat -c %u "${'$'}probe" 2>/dev/null || echo -1)
+              if [ "${'$'}ACTUAL" != "${'$'}NEW_UID" ]; then
+                echo "OWNER_MISMATCH ${'$'}probe actual=${'$'}ACTUAL expected=${'$'}NEW_UID"
+                OWN_BAD=1
+              fi
+            done
+            if [ "${'$'}OWN_BAD" = "1" ]; then
+              echo 'ERR owner mismatch after chown'
+              exit 61
+            fi
+            echo OWNER_OK
             {
               echo "RESULT=OK"
               kv PLUGINS "${'$'}PLUGINS"

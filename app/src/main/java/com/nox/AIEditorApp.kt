@@ -135,6 +135,18 @@ class AIEditorApp : Application(), Configuration.Provider {
         FileLogger.init(base)
         AILogger.init(base)
         installCrashHandler()
+        // 数据目录属主自愈必须在 DataStore 的 delegate 被首次访问之前完成。
+        //
+        // 为什么必须在这里而不能在 onCreate：`preferencesDataStore` 是**属性委托**，
+        // 静态初始化时就会打开 preferences_pb；而 attachBaseContext 早于任何 Hilt
+        // 注入与仓库实例化。放在 onCreate 已经太晚——那时异常早就抛出去了。
+        //
+        // 2026-12-02 实测：迁移用 `cp -a` 把旧包 files 目录复制过来，
+        // **保留了旧包 uid**，新包读不了自己的 DataStore：
+        //   FileNotFoundException: files/datastore/general_prefs.preferences_pb
+        //     open failed: EACCES
+        runCatching { com.nox.feature.settings.domain.migration.MigrationBootstrap.repair(base) }
+            .onFailure { android.util.Log.w("MigrationBootstrap", "启动早期属主自愈失败", it) }
         // 全局代理入口：必须在任何 Hilt 注入 / OkHttpClient 构建之前设置，
         // 使 App 侧全部 HTTP 链路（对话、MCP、更新检查等）按需走全局/提供商代理。
         // 用 base 而非下文才定义的局部 context：attachBaseContext 阶段 base 即合法 Context。

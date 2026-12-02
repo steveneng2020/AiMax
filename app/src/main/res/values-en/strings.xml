@@ -245,6 +245,8 @@
     <string name="legacy_migration_breakdown">Size breakdown</string>
     <string name="legacy_migration_free_space">Free on target</string>
     <string name="legacy_migration_skip_hint">Gradle caches and dependency folders inside the container are not copied; they are re-downloaded on rebuild. Everything else is copied in full.</string>
+    <string name="legacy_migration_include_rootfs">Include container environment</string>
+    <string name="legacy_migration_include_rootfs_hint">The container rootfs can exceed 20 GB and makes migration much slower. Enable only to keep the dev environment from the old container.</string>
     <string name="legacy_migration_recheck">Check again</string>
     <string name="legacy_migration_start">Start migration</string>
     <string name="legacy_migration_confirm_title">Migrate legacy data now?</string>

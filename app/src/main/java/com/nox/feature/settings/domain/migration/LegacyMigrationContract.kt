@@ -37,32 +37,35 @@ object LegacyMigrationContract {
         "/storage/emulated/0/Download/AiMax",
     )
 
-    /** 需要整目录复制的项（相对数据根）。 */
+    /**
+     * 需要整目录复制的项（相对数据根）。
+     *
+     * `files` 单独处理：里面装着 `rootfs*`（整个容器系统，可达 25 GB），
+     * 全盘复制会把迁移变成一个几十 GB 的复制任务。
+     */
     val COPY_DIRS = listOf(
         "databases",
         "shared_prefs",
-        "files",
         "no_backup",
         "app_webview",
         "app_textures",
     )
 
-    /**
-     * 容器 rootfs 下的可重建大目录（相对 `files/<rootfs>`）。
-     *
-     * `files/rootfs*` 是 26.8 GB 的主体，几乎全是 Gradle 缓存与依赖。
-     * 默认跳过它们：重建只是重新下载依赖，凭空搬几 GB 不划算。
-     */
-    val ROOTFS_SKIP_DIRS = listOf(
-        ".gradle-home/caches",
-        ".gradle-home/wrapper",
-        ".gradle-home/daemon",
-        ".gradle-home/native",
-        ".gradle/caches",
-        ".m2/repository",
-        ".npm",
-        ".cache",
+    /** `files` 下需要复制的子项：真正的应用数据都在这里。 */
+    val FILES_KEEP = listOf(
+        "nox",
+        "projects",
+        "datastore",
+        "terminal_fonts",
+        "plugin-index-cache",
+        "plugin-registry.json",
     )
+
+    /**
+     * 容器 rootfs 前缀。默认不搬：新包首启会自建一份，
+     * 需要保留旧开发环境时在迁移页勾选。
+     */
+    const val ROOTFS_PREFIX = "rootfs"
 
     /**
      * 迁移前从新包目录移走的项：这些是新包首启生成的空数据，留着会和旧数据混在一起。

@@ -105,9 +105,12 @@ class LegacyMigrationManager @Inject constructor(
                 DB="${'$'}LEGACY/databases/nox_agent_db"
                 if [ -f "${'$'}DB" ]; then
                   kv DB_BYTES "$(stat -c %s "${'$'}DB")"
-                  # Android 上没有 sqlite3：用 grep -a 直接从库文件里数会话 id。
-                  kv SESSIONS "$(grep -a -o 'INSERT INTO chat_sessions' "${'$'}DB" 2>/dev/null | wc -l)"
-                  kv PROVIDERS "$(grep -a -o 'INSERT INTO ai_providers' "${'$'}DB" 2>/dev/null | wc -l)"
+                  kv DB_SCHEMA "$(head -c 64 "${'$'}DB" | od -An -tu4 -j60 -N4 2>/dev/null | tr -d ' ')"
+                  # 把库拷到本包目录（不拷 -wal/-shm，只要计数）：
+                  # 宿主机没有 sqlite3，本包有 SQLite，计数交给 Kotlin 做。
+                  mkdir -p "${'$'}TARGET/.legacy-inspect" 2>/dev/null
+                  cp "${'$'}DB" "${'$'}TARGET/.legacy-inspect/nox_agent_db" 2>/dev/null && \
+                    echo DB_STAGED
                 fi
                 [ -d "${'$'}WORK" ] && echo WORK_DIR_EXISTS
                 [ -d "${'$'}WORK_NEW" ] && echo WORK_TARGET_EXISTS
@@ -150,13 +153,15 @@ class LegacyMigrationManager @Inject constructor(
                 .filter { it.key.startsWith("SIZE_") }
                 .associate { it.key.removePrefix("SIZE_") to (it.value.toLongOrNull() ?: 0L) }
             val dbBytes = map["DB_BYTES"]?.toLongOrNull() ?: 0L
+            // 计数用 App 自己的 SQLite 读算：宿主机没有 sqlite3，grep 数不准（会数到触发器 SQL）。
+            val (sessions, providers) = countLegacyRows()
             Result.success(
                 LegacyMigrationContract.LegacySnapshot(
                     installed = true,
                     dataBytes = map["DATA_KB"]?.toLongOrNull()?.times(1024) ?: 0L,
                     databaseBytes = dbBytes,
-                    sessionCount = map["SESSIONS"]?.toIntOrNull() ?: -1,
-                    providerCount = map["PROVIDERS"]?.toIntOrNull() ?: -1,
+                    sessionCount = sessions,
+                    providerCount = providers,
                     schemaVersion = map["DB_SCHEMA"]?.toIntOrNull() ?: -1,
                     workDirExists = result.output.contains("WORK_DIR_EXISTS"),
                     workDirTargetExists = result.output.contains("WORK_TARGET_EXISTS"),
@@ -174,11 +179,16 @@ class LegacyMigrationManager @Inject constructor(
      *
      * 返回 success 表示脚本已把数据就位；真正的核对在下次启动由 [LegacyMigrationFinalizer] 完成。
      * 顺序：停旧包 → 归档新包空数据 → 复制 → 改属主与上下文 → 改名工作目录 → 写状态 → 停本包。
+     *
+     * @param includeRootfs 是否连容器 rootfs（可达 20+ GB）一起搬。
+     *   默认不搬：新包首启会自建，旧容器里的开发环境可事后单独拷。
      */
     suspend fun migrate(
         snapshot: LegacyMigrationContract.LegacySnapshot,
-        workDirRename: Boolean = true
-    ): Result<Unit> = withContext(Dispatchers.IO) {        targetProblem()?.let { return@withContext Result.failure(IllegalStateException(it)) }
+        workDirRename: Boolean = true,
+        includeRootfs: Boolean = false
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        targetProblem()?.let { return@withContext Result.failure(IllegalStateException(it)) }
         if (!snapshot.installed) {
             return@withContext Result.failure(
                 IllegalStateException(
@@ -217,25 +227,17 @@ class LegacyMigrationManager @Inject constructor(
 
         val copyList = LegacyMigrationContract.COPY_DIRS.joinToString(" ")
         val staleList = LegacyMigrationContract.STALE_DIRS.joinToString(" ")
+        val filesKeep = LegacyMigrationContract.FILES_KEEP.joinToString(" ")
         val script = """
             $header
             workDirRename=${if (workDirRename) "true" else "false"}
+            includeRootfs=${if (includeRootfs) "true" else "false"}
             step stop
             am force-stop ${LegacyMigrationContract.LEGACY_PACKAGE} || true
 
             step guard
             [ -d "${'$'}LEGACY" ] || { echo 'ERR legacy missing'; exit 11; }
             [ "${'$'}TARGET" != "${'$'}LEGACY" ] || { echo 'ERR target equals legacy'; exit 12; }
-
-            # 空间预检：先算跳过可重建目录后的体积，不够就不动手。
-            stage=""
-            mkdir -p "${'$'}TARGET/.migrate-stage"
-            for d in $copyList; do
-              [ -e "${'$'}LEGACY/${'$'}d" ] || continue
-              cp -a "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/.migrate-stage/${'$'}d" 2>/dev/null || \
-                cp -r "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/.migrate-stage/${'$'}d" || { echo 'ERR copy failed'; exit 13; }
-              echo "COPIED ${'$'}d"
-            done
 
             step backup
             rm -rf "${'$'}BACKUP"
@@ -248,13 +250,38 @@ class LegacyMigrationManager @Inject constructor(
               fi
             done
 
+            # cp -a 在部分 SELinux 环境会因无法保留属性失败，退回 cp -r。
             step copy
             for d in $copyList; do
               if [ -e "${'$'}LEGACY/${'$'}d" ]; then
-                cp -a "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/${'$'}d"
+                cp -a "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/${'$'}d" 2>/dev/null || \
+                  cp -r "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/${'$'}d" || { echo "ERR copy ${'$'}d"; exit 13; }
                 echo "COPIED ${'$'}d"
               fi
             done
+
+            # files 只搬应用数据；rootfs* 是容器系统（20+ GB），由界面选项决定。
+            step copyfiles
+            mkdir -p "${'$'}TARGET/files"
+            for f in $filesKeep; do
+              if [ -e "${'$'}LEGACY/files/${'$'}f" ]; then
+                cp -a "${'$'}LEGACY/files/${'$'}f" "${'$'}TARGET/files/${'$'}f" 2>/dev/null || \
+                  cp -r "${'$'}LEGACY/files/${'$'}f" "${'$'}TARGET/files/${'$'}f" || { echo "ERR copy files/${'$'}f"; exit 14; }
+                echo "COPIED files/${'$'}f"
+              fi
+            done
+            if [ "${'$'}{includeRootfs:-false}" = "true" ]; then
+              for r in "${'$'}LEGACY"/files/rootfs*; do
+                [ -d "${'$'}r" ] || continue
+                name=$(basename "${'$'}r")
+                cp -a "${'$'}r" "${'$'}TARGET/files/${'$'}name" 2>/dev/null || \
+                  cp -r "${'$'}r" "${'$'}TARGET/files/${'$'}name" || { echo "ERR copy ${'$'}name"; exit 15; }
+                echo "COPIED ${'$'}name"
+              done
+            else
+              echo ROOTFS_SKIPPED
+            fi
+
 
             step own
             NEW_UID=$(stat -c %u "${'$'}TARGET")
@@ -275,21 +302,10 @@ class LegacyMigrationManager @Inject constructor(
             fi
 
             step stat
-            VDB="${'$'}TARGET/databases/nox_agent_db"
-            SESSIONS=-1
-            PROVIDERS=-1
-            SCHEMA=-1
-            if [ -f "${'$'}VDB" ]; then
-              SESSIONS=$(sqlite3 "${'$'}VDB" 'SELECT count(*) FROM chat_sessions;' 2>/dev/null || echo -1)
-              PROVIDERS=$(sqlite3 "${'$'}VDB" 'SELECT count(*) FROM ai_providers;' 2>/dev/null || echo -1)
-              SCHEMA=$(sqlite3 "${'$'}VDB" 'PRAGMA user_version;' 2>/dev/null || echo -1)
-            fi
             PLUGINS=$(ls -1 "${'$'}TARGET/files/nox/plugins/installed" 2>/dev/null | wc -l)
             SKILLS=$(ls -1 "${'$'}TARGET/files/nox/skills" 2>/dev/null | wc -l)
             {
               echo "RESULT=OK"
-              kv SESSIONS "${'$'}SESSIONS"
-              kv PROVIDERS "${'$'}PROVIDERS"
               kv PLUGINS "${'$'}PLUGINS"
               kv SKILLS "${'$'}SKILLS"
               kv WORK_ACTION "$( [ -d "${'$'}WORK_NEW" ] && echo renamed || echo none )"
@@ -321,6 +337,34 @@ class LegacyMigrationManager @Inject constructor(
             )
         }
         Result.success(Unit)
+    }
+
+    /**
+     * 用本包进程的 SQLite 读旧库副本，精确数会话与供应商。
+     *
+     * 宿主机没有 `sqlite3`，而 `grep` 会把触发器/建表语句里的
+     * `INSERT INTO chat_sessions` 一起数进去，得出虚假的小数字。
+     */
+    private fun countLegacyRows(): Pair<Int, Int> {
+        val staged = File(File(context.filesDir.parentFile, "io"), "x")
+        // 库暂存在本包数据目录下，由 migrate 脚本的 target 路径写入。
+        val dir = File(context.filesDir, "../.legacy-inspect").canonicalFile
+        val db = File(dir, "nox_agent_db")
+        if (!db.isFile || db.length() <= 0L) return -1 to -1
+        return runCatching {
+            android.database.sqlite.SQLiteDatabase.openDatabase(
+                db.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            ).use { db0 ->
+                fun count(table: String, where: String = ""): Int =
+                    db0.rawQuery("SELECT count(*) FROM $table $where", null).use { c ->
+                        if (c.moveToFirst()) c.getInt(0) else -1
+                    }
+                val sessions = count("chat_sessions", "WHERE deletedAt IS NULL")
+                val providers = count("ai_providers")
+                sessions to providers
+            }
+        }.getOrElse { -1 to -1 }
+            .also { runCatching { db.delete() } }
     }
 
     private fun parsePairs(output: String): Map<String, String> = output.lineSequence()

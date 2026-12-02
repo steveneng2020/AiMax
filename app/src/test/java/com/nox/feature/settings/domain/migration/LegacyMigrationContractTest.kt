@@ -39,8 +39,10 @@ class LegacyMigrationContractTest {
         // 会话与设置
         assertTrue("databases" in dirs)
         assertTrue("shared_prefs" in dirs)
-        // 技能、插件、记忆、提示词、工作区项目都在 files 下
-        assertTrue("files" in dirs)
+        // 技能、插件、记忆、提示词、工作区项目都在 files 下，由 FILES_KEEP 逐项搬，
+        // 不能把整个 files 塞进 COPY_DIRS：里面还有 rootfs*（20+ GB 的容器系统）。
+        assertTrue("files" !in dirs)
+        assertTrue("nox" in LegacyMigrationContract.FILES_KEEP)
     }
 
     @Test
@@ -77,5 +79,19 @@ class LegacyMigrationContractTest {
     fun verifyReportDefaultsToNoWorkDirAction() {
         // 默认不做事：迁移页勾选才会改名，避免替用户改掉他们没预期的目录。
         assertEquals("none", LegacyMigrationContract.VerifyReport().workDirAction)
+    }
+
+    @Test
+    fun filesKeepExcludesContainerRootfs() {
+        // rootfs* 是容器系统（可达 20+ GB），必须靠开关单独处理，不能混在 files 里整搬。
+        assertTrue(LegacyMigrationContract.FILES_KEEP.none { it.startsWith("rootfs") })
+        assertTrue("nox" in LegacyMigrationContract.FILES_KEEP)
+        assertTrue("projects" in LegacyMigrationContract.FILES_KEEP)
+    }
+
+    @Test
+    fun copyDirsDoNotContainFiles() {
+        // files 由 FILES_KEEP 逐项挑选，混进 COPY_DIRS 会把整个容器一起搬走。
+        assertTrue("files" !in LegacyMigrationContract.COPY_DIRS)
     }
 }

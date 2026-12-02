@@ -245,6 +245,8 @@
     <string name="legacy_migration_breakdown">各项体积</string>
     <string name="legacy_migration_free_space">目标分区可用</string>
     <string name="legacy_migration_skip_hint">容器内 Gradle 缓存与依赖目录不会搬（重建时重新下载），其余数据整体复制。</string>
+    <string name="legacy_migration_include_rootfs">连容器环境一起迁移</string>
+    <string name="legacy_migration_include_rootfs_hint">容器 rootfs 可达 20 GB 以上，迁移会慢很多。只在需要保留旧容器里的开发环境时打开。</string>
     <string name="legacy_migration_recheck">重新检查</string>
     <string name="legacy_migration_start">开始迁移</string>
     <string name="legacy_migration_confirm_title">确认迁移旧版数据？</string>

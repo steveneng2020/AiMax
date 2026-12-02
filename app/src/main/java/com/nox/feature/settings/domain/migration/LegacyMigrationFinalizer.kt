@@ -12,10 +12,11 @@ import javax.inject.Singleton
 /**
  * 迁移收尾：在迁移脚本停掉进程后的下一次启动执行。
  *
- * 做三件事：
- * 1. 读新包 `filesDir/legacy-migration.status`，确认复制真的成功；
- * 2. 把数据库里指向旧工作目录的 `workspacePath` 改成新目录（仅在真改过名时才做）；
- * 3. 清理标记文件，并把结果留给设置页展示。
+ * 做四件事：
+ * 1. 修正本包数据目录属主（从旧包 `cp -a` 过来会带旧 uid，新包读不了）；
+ * 2. 读新包 `filesDir/legacy-migration.status`，确认复制真的成功；
+ * 3. 把数据库里指向旧工作目录的 `workspacePath` 改成新目录（仅在真改过名时才做）；
+ * 4. 清理标记文件，并把结果留给设置页展示。
  *
  * 为什么不在迁移当次做完：那时本进程的 Room 连接正指着即将被替换的库文件，
  * 先写路径会把事务写进旧库，复制完就丢了。
@@ -110,6 +111,42 @@ class LegacyMigrationFinalizer @Inject constructor(
         runCatching { statusFile.delete() }
         FileLogger.i(TAG, summary)
         true
+    }
+
+    /**
+     * 启动时自愈：修正本包自己的数据目录属主。
+     *
+     * 2026-12-02 实测事故：迁移脚本对 `files` 下的项只做了 restorecon 没做 chown，
+     * 而它们是用 `cp -a` 从旧包复制的，**保留了旧包 uid 10696**；
+     * 新包 uid 10664 读不了自己的文件：
+     *
+     *   FileNotFoundException: /data/user/0/com.aimax/files/datastore/
+     *     container_prefs.preferences_pb: open failed: EACCES (Permission denied)
+     *
+     * 应用一启动就崩，用户连设置页都进不去，无法手动自救。
+     * 所以必须在 Application.onCreate 最早期修，而且不依赖任何设置页开关。
+     *
+     * 正常情况（自己能读）探针直接返回 null，不付任何代价。
+     *
+     * @return 修好了返回提示，无需修复或失败返回 null。
+     */
+    suspend fun repairOwnDataOwnershipIfNeeded(): String? = withContext(Dispatchers.IO) {
+        val probe = File(context.filesDir, "datastore").takeIf { it.isDirectory }
+            ?: File(context.filesDir, "nox")
+        if (probe != null && probe.canRead() && probe.list() != null) return@withContext null
+
+        if (!manager.isRootAvailable()) {
+            FileLogger.w(TAG, "数据目录不可读且无 root，无法自愈：${probe?.absolutePath}")
+            return@withContext null
+        }
+        val result = manager.repairOwnDataOwnership()
+        result.onFailure { FileLogger.w(TAG, "修正数据目录属主失败：${it.message}") }
+        // 修完直接验证一次，避免「命令跑了但没生效」被当成成功。
+        val healed = probe == null || (probe.canRead() && probe.list() != null)
+        if (!healed) {
+            FileLogger.w(TAG, "属主修正后仍不可读：${probe?.absolutePath}")
+        }
+        result.getOrNull()?.plus(if (healed) "（已验证可读）" else "（修正后仍不可读）")
     }
 
     /**

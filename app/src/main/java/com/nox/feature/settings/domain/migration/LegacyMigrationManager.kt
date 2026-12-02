@@ -72,6 +72,9 @@ class LegacyMigrationManager @Inject constructor(
      */
     private val inspectDir: String get() = File(context.cacheDir, INSPECT_DIR_NAME).absolutePath
 
+    /** 宿主 root 是否可用（给收尾/自愈逻辑用，它们不在本类里）。 */
+    suspend fun isRootAvailable(): Boolean = runner.isRootAvailable()
+
     /** 迁移只能在改名后的新包里执行。 */
     private fun targetProblem(): String? = when {
         context.packageName == LegacyMigrationContract.LEGACY_PACKAGE ->
@@ -416,19 +419,25 @@ class LegacyMigrationManager @Inject constructor(
             step own
             NEW_UID=$(stat -c %u "${'$'}TARGET")
             NEW_GID=$(stat -c %g "${'$'}TARGET")
+            # 先 chown 再 restorecon：两个都要做，缺一个都读不了。
+            #
+            # 2026-12-02 实测事故：这里只对 $staleList 做了 chown，`files/` 下的项
+            # 只做了 restorecon。而 files 下的项是用 `cp -a` 从旧包复制的，
+            # **保留了旧包 uid 10696**；新包 uid 是 10664，于是它读不了自己的文件：
+            #   FileNotFoundException: files/datastore/container_prefs.preferences_pb
+            #     open failed: EACCES (Permission denied)
+            # 应用启动即崩，用户连迁移页都进不去自救。
             for d in $staleList; do
-              [ -e "${'$'}TARGET/${'$'}d" ] && chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
-              # restorecon 只扫实际换过的目录。原先对整个 ${'$'}TARGET/files 递归，
-              # 那里有 rootfs（可达 24 GB、几十万文件），一遍 SELinux 重打标签
-              # 就是几十分钟，直接顶破脚本超时。
-              [ -e "${'$'}TARGET/${'$'}d" ] && restorecon -R "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+              [ -e "${'$'}TARGET/${'$'}d" ] || continue
+              chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+              restorecon -R "${'$'}TARGET/${'$'}d" 2>/dev/null || true
             done
-            # files 下只对真正装进来的子项打标签，不碰 rootfs。
-            if [ -d "${'$'}BACKUP/files" ]; then
-              for f in $(ls -1 "${'$'}BACKUP/files" 2>/dev/null); do
-                [ -e "${'$'}TARGET/files/${'$'}f" ] && restorecon -R "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
-              done
-            fi
+            # files 下装进来的子项同样要改属主；rootfs* 不在列表里，不会被递归到。
+            for f in $filesKeep; do
+              [ -e "${'$'}TARGET/files/${'$'}f" ] || continue
+              chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+              restorecon -R "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+            done
 
             step workdir
             # 保护：旧包还装定时绝不动工作目录。
@@ -510,6 +519,62 @@ class LegacyMigrationManager @Inject constructor(
      * 之前统一返回 `-1 to -1`，页面只显示「—」，无法区分「文件没拷过来」
      * 「属主不对读不了」「表名不存在」，导致同一个问题反复试错。
      */
+    /**
+     * 把本包整个数据目录的属主改回本包 uid，并重打 SELinux 标签。
+     *
+     * 这是从旧包 `cp -a` 迁移数据后的必做收尾：`cp -a` 保留源文件的 uid/gid，
+     * 而新包 uid 不同，结果就是「自己的文件自己读不了」。
+     *
+     * 只作用于 `/data/user/0/<本包包名>`，不碰旧包目录、不碰其他应用。
+     */
+    suspend fun repairOwnDataOwnership(): Result<String> = withContext(Dispatchers.IO) {
+        if (!runner.isRootAvailable()) {
+            return@withContext Result.failure(
+                IllegalStateException("没有可用的 root，无法修正数据目录属主")
+            )
+        }
+        val (channel, _) = runner.detectChannel()
+        val script = """
+            set -eu
+            PATH=/system/bin:/system/xbin
+            TARGET='$newDataDir'
+            [ -d "${'$'}TARGET" ] || { echo 'ERR target missing'; exit 51; }
+            NEW_UID=${'$'}(stat -c %u "${'$'}TARGET" 2>/dev/null || echo 0)
+            NEW_GID=${'$'}(stat -c %g "${'$'}TARGET" 2>/dev/null || echo 0)
+            [ "${'$'}NEW_UID" != "0" ] || { echo 'ERR cannot read owner'; exit 52; }
+            echo "OWNER=${'$'}NEW_UID:${'$'}NEW_GID"
+            # 只对应用自己生成/托管的目录递归：cache 与 code_cache 没必要，
+            # rootfs* 体积大且属主本来就该是本包，跳过以缩耗时。
+            for d in databases shared_prefs no_backup app_webview app_textures files; do
+              [ -e "${'$'}TARGET/${'$'}d" ] || continue
+              if [ "${'$'}d" = "files" ]; then
+                # files 下的 rootfs* 可达 24 GB，单独按需处理；先改应用数据子项。
+                for f in ${LegacyMigrationContract.FILES_KEEP.joinToString(" ")}; do
+                  [ -e "${'$'}TARGET/files/${'$'}f" ] || continue
+                  chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+                  restorecon -R "${'$'}TARGET/files/${'$'}f" 2>/dev/null || true
+                  echo "FIXED files/${'$'}f"
+                done
+              else
+                chown -R "${'$'}NEW_UID:${'$'}NEW_GID" "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+                restorecon -R "${'$'}TARGET/${'$'}d" 2>/dev/null || true
+                echo "FIXED ${'$'}d"
+              fi
+            done
+            echo REPAIR_OWN_DONE
+        """.trimIndent()
+        val result = runner.run(channel, script, 10 * 60 * 1000L)
+        if (!result.output.contains("REPAIR_OWN_DONE")) {
+            return@withContext Result.failure(
+                IllegalStateException("修正属主失败（退出码 ${result.exitCode}）：${result.output.take(300)}")
+            )
+        }
+        val owner = result.output.lineSequence()
+            .firstOrNull { it.startsWith("OWNER=") }
+            ?.removePrefix("OWNER=") ?: "?"
+        Result.success("已把数据目录属主改回 $owner，并重打 SELinux 标签")
+    }
+
     /**
      * 把被上一轮迁移改走的工作目录改回原名。
      *

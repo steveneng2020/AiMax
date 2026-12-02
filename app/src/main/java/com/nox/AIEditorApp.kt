@@ -307,8 +307,26 @@ class AIEditorApp : Application(), Configuration.Provider {
             return
         }
         super.onCreate()
-        // 迁移收尾必须在其他组件读库之前完成：它要改 chat_sessions.workspacePath。
-        appScope.launch {
+        // 数据目录属主自愈必须在**任何组件读库/读 DataStore 之前**跑，
+        // 但又不能阻塞主线程（su 调用可能几百毫秒到几秒，runBlocking 会 ANR）。
+        //
+        // 2026-12-02 实测事故：迁移把 files 下的项用 `cp -a` 复制过来，保留了旧包 uid，
+        // 新包读不了自己的文件，启动就抛
+        //   FileNotFoundException: files/datastore/container_prefs.preferences_pb
+        //     open failed: EACCES
+        // 用户因此连设置页都进不去，无法手动自救——只能在这里无条件修。
+        // 正常情况（自己可读）探针直接返回 null，不付任何代价。
+        //
+        // 用 CoroutineStart.UNDISPATCHED：协程体在当前线程同步跑到第一个挂起点，
+        // 因此探针（纯 Java IO，无挂起）在执行到 appScope.launch 之前就已完成，
+        // 而真正的 su 修复挂起后转后台，不堵主线程。
+        appScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            runCatching { legacyMigrationFinalizer.repairOwnDataOwnershipIfNeeded() }
+                .onSuccess { message ->
+                    if (message != null) FileLogger.i(TAG, "数据目录自愈：$message")
+                }
+                .onFailure { FileLogger.w(TAG, "数据目录自愈失败：${it.message}") }
+            // 迁移收尾必须在其他组件读库之前完成：它要改 chat_sessions.workspacePath。
             runCatching { legacyMigrationFinalizer.finalizeIfNeeded() }
                 .onFailure { FileLogger.w(TAG, "迁移收尾失败：${it.message}") }
             // 旧包已经因为工作目录被改名而打不开时，必须在启动时主动改回去。

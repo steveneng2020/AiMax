@@ -118,7 +118,11 @@ class LegacyMigrationManager @Inject constructor(
                 DB="${'$'}LEGACY/databases/nox_agent_db"
                 if [ -f "${'$'}DB" ]; then
                   kv DB_BYTES "$(stat -c %s "${'$'}DB")"
-                  kv DB_SCHEMA "$(head -c 64 "${'$'}DB" | od -An -tu4 -j60 -N4 2>/dev/null | tr -d ' ')"
+                  # SQLite 头部偏移 60 的 user_version 是**大端**存储。
+                  # 用 -tu4（本机小端）会把 74 读成 0x4A000000=1241513984，
+                  # 于是被误判成「旧库 schema 远高于当前」而拒绝迁移。
+                  # 直接按字节取：od -An -tu1 后按 大端 高位拼回去。
+                  kv DB_SCHEMA "$(od -An -tu1 -j60 -N4 "${'$'}DB" 2>/dev/null | tr -s ' ' | sed 's/^ //' | awk '{print ${'$'}1*16777216 + ${'$'}2*65536 + ${'$'}3*256 + ${'$'}4}')"
                   # 宿主机没有 sqlite3，本包有 SQLite：把库拷到 cacheDir 让 Kotlin 精确计数。
                   # 必须 chown/chmod：root 复制出来的文件属主是 root、权限 600，
                   # 本包进程读不了，会静默退化成「读不到」。

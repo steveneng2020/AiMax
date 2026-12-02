@@ -242,6 +242,9 @@
     <string name="legacy_migration_workdir_missing">Missing</string>
     <string name="legacy_migration_channel">Root channel</string>
     <string name="legacy_migration_diagnostics">Channel probe results (why the legacy package is not visible)</string>
+    <string name="legacy_migration_breakdown">Size breakdown</string>
+    <string name="legacy_migration_free_space">Free on target</string>
+    <string name="legacy_migration_skip_hint">Gradle caches and dependency folders inside the container are not copied; they are re-downloaded on rebuild. Everything else is copied in full.</string>
     <string name="legacy_migration_recheck">Check again</string>
     <string name="legacy_migration_start">Start migration</string>
     <string name="legacy_migration_confirm_title">Migrate legacy data now?</string>

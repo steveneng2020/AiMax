@@ -51,6 +51,11 @@ internal fun LegacyMigrationSection(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Text(
+            text = stringResource(R.string.legacy_migration_skip_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         state.lastResult?.let { result ->
             SettingsGroup {
@@ -96,6 +101,23 @@ internal fun LegacyMigrationSection(
                 title = stringResource(R.string.legacy_migration_size),
                 subtitle = formatLegacyBytes(snapshot.dataBytes)
             )
+            if (snapshot.sizeBreakdown.isNotEmpty()) {
+                SettingsDivider()
+                SettingsRow(
+                    title = stringResource(R.string.legacy_migration_breakdown),
+                    subtitle = snapshot.sizeBreakdown.entries
+                        .sortedByDescending { it.value }
+                        .take(4)
+                        .joinToString("  ") { "${it.key} ${formatLegacyBytes(it.value * 1024)}" }
+                )
+            }
+            if (snapshot.targetFreeBytes > 0) {
+                SettingsDivider()
+                SettingsRow(
+                    title = stringResource(R.string.legacy_migration_free_space),
+                    subtitle = formatLegacyBytes(snapshot.targetFreeBytes)
+                )
+            }
             SettingsDivider()
             SettingsRow(
                 title = stringResource(R.string.legacy_migration_workdir),

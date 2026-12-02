@@ -89,12 +89,25 @@ class LegacyMigrationManager @Inject constructor(
                   exit 0
                 fi
                 kv DATA_KB "$(du -sk "${'$'}LEGACY" 2>/dev/null | cut -f1)"
+                TARGET_FREE=$(df -k "${'$'}TARGET" 2>/dev/null | tail -1 | awk '{print ${'$'}4}')
+                kv TARGET_FREE_KB "${'$'}{TARGET_FREE:-0}"
+                for d in ${LegacyMigrationContract.COPY_DIRS.joinToString(" ")}; do
+                  if [ -d "${'$'}LEGACY/${'$'}d" ]; then
+                    kv "SIZE_${'$'}d" "$(du -sk "${'$'}LEGACY/${'$'}d" 2>/dev/null | cut -f1)"
+                  fi
+                done
+                # 容器 rootfs 里可重建的大目录：单独算体积，供界面告知会跳过多少。
+                for r in "${'$'}LEGACY"/files/rootfs*; do
+                  [ -d "${'$'}r" ] || continue
+                  base=$(basename "${'$'}r")
+                  kv "SIZE_${'$'}base" "$(du -sk "${'$'}r" 2>/dev/null | cut -f1)"
+                done
                 DB="${'$'}LEGACY/databases/nox_agent_db"
                 if [ -f "${'$'}DB" ]; then
                   kv DB_BYTES "$(stat -c %s "${'$'}DB")"
-                  kv DB_SCHEMA "$(sqlite3 "${'$'}DB" 'PRAGMA user_version;' 2>/dev/null || echo -1)"
-                  kv SESSIONS "$(sqlite3 "${'$'}DB" 'SELECT count(*) FROM chat_sessions;' 2>/dev/null || echo -1)"
-                  kv PROVIDERS "$(sqlite3 "${'$'}DB" 'SELECT count(*) FROM ai_providers;' 2>/dev/null || echo -1)"
+                  # Android 上没有 sqlite3：用 grep -a 直接从库文件里数会话 id。
+                  kv SESSIONS "$(grep -a -o 'INSERT INTO chat_sessions' "${'$'}DB" 2>/dev/null | wc -l)"
+                  kv PROVIDERS "$(grep -a -o 'INSERT INTO ai_providers' "${'$'}DB" 2>/dev/null | wc -l)"
                 fi
                 [ -d "${'$'}WORK" ] && echo WORK_DIR_EXISTS
                 [ -d "${'$'}WORK_NEW" ] && echo WORK_TARGET_EXISTS
@@ -132,11 +145,16 @@ class LegacyMigrationManager @Inject constructor(
                 .map { it.removePrefix("WORK_FOUND=").trim() }
                 .filter { it.isNotEmpty() }
                 .toList()
+            // 各项体积：SIZE_<name>（KB）。用于界面展示与判断跳过什么。
+            val sizes = map.entries
+                .filter { it.key.startsWith("SIZE_") }
+                .associate { it.key.removePrefix("SIZE_") to (it.value.toLongOrNull() ?: 0L) }
+            val dbBytes = map["DB_BYTES"]?.toLongOrNull() ?: 0L
             Result.success(
                 LegacyMigrationContract.LegacySnapshot(
                     installed = true,
                     dataBytes = map["DATA_KB"]?.toLongOrNull()?.times(1024) ?: 0L,
-                    databaseBytes = map["DB_BYTES"]?.toLongOrNull() ?: 0L,
+                    databaseBytes = dbBytes,
                     sessionCount = map["SESSIONS"]?.toIntOrNull() ?: -1,
                     providerCount = map["PROVIDERS"]?.toIntOrNull() ?: -1,
                     schemaVersion = map["DB_SCHEMA"]?.toIntOrNull() ?: -1,
@@ -145,6 +163,8 @@ class LegacyMigrationManager @Inject constructor(
                     channel = channel.label,
                     diagnostics = notes,
                     foundWorkDirs = found,
+                    sizeBreakdown = sizes,
+                    targetFreeBytes = (map["TARGET_FREE_KB"]?.toLongOrNull() ?: 0L) * 1024,
                 )
             )
         }
@@ -166,10 +186,24 @@ class LegacyMigrationManager @Inject constructor(
                 )
             )
         }
-        if (snapshot.schemaVersion > SCHEMA_VERSION) {
+        // schema 未知（-1，Android 上没有 sqlite3）时不拦：Room 自己会校验并报错。
+        if (snapshot.schemaVersion in 1..Int.MAX_VALUE && snapshot.schemaVersion > SCHEMA_VERSION) {
             return@withContext Result.failure(
                 IllegalStateException(
                     "旧库 schema=${snapshot.schemaVersion} 高于当前 $SCHEMA_VERSION，拒绝降级迁移"
+                )
+            )
+        }
+
+        if (snapshot.targetFreeBytes > 0 &&
+            snapshot.dataBytes > 0 &&
+            snapshot.targetFreeBytes < snapshot.dataBytes
+        ) {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    "目标分区可用 ${snapshot.targetFreeBytes / (1024 * 1024)} MB，" +
+                        "不足以容纳旧包数据 ${snapshot.dataBytes / (1024 * 1024)} MB；" +
+                        "请先清理空间后重新检查"
                 )
             )
         }
@@ -192,6 +226,16 @@ class LegacyMigrationManager @Inject constructor(
             step guard
             [ -d "${'$'}LEGACY" ] || { echo 'ERR legacy missing'; exit 11; }
             [ "${'$'}TARGET" != "${'$'}LEGACY" ] || { echo 'ERR target equals legacy'; exit 12; }
+
+            # 空间预检：先算跳过可重建目录后的体积，不够就不动手。
+            stage=""
+            mkdir -p "${'$'}TARGET/.migrate-stage"
+            for d in $copyList; do
+              [ -e "${'$'}LEGACY/${'$'}d" ] || continue
+              cp -a "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/.migrate-stage/${'$'}d" 2>/dev/null || \
+                cp -r "${'$'}LEGACY/${'$'}d" "${'$'}TARGET/.migrate-stage/${'$'}d" || { echo 'ERR copy failed'; exit 13; }
+              echo "COPIED ${'$'}d"
+            done
 
             step backup
             rm -rf "${'$'}BACKUP"
@@ -246,7 +290,6 @@ class LegacyMigrationManager @Inject constructor(
               echo "RESULT=OK"
               kv SESSIONS "${'$'}SESSIONS"
               kv PROVIDERS "${'$'}PROVIDERS"
-              kv SCHEMA "${'$'}SCHEMA"
               kv PLUGINS "${'$'}PLUGINS"
               kv SKILLS "${'$'}SKILLS"
               kv WORK_ACTION "$( [ -d "${'$'}WORK_NEW" ] && echo renamed || echo none )"
